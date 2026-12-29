@@ -35,3 +35,15 @@ def test_root(tmp_path):
     f.touch()
     with pytest.raises(OSError):
         Store(f, True)
+
+
+def test_picker(tmp_path):
+    paths = iter([tmp_path / "data", tmp_path / "data" / "Incoming", tmp_path / "other"])
+    h = Hub(tmp_path / "initial", picker=lambda: next(paths))
+    try:
+        assert h.dispatch("pick", {"data": {"folder": "/"}})["base"] == str(tmp_path / "data")
+        with pytest.raises(ValueError):
+            h.dispatch("pick", {"data": {"backup": True}})
+        assert h.dispatch("pick", {"data": {"backup": True}})["backup"] == str(tmp_path / "other")
+    finally:
+        h.close()

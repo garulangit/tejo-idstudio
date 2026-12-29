@@ -18,14 +18,17 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.core import BASE, Lock, probe, require, safe, uid
+from app.core import BASE, Lock, day, probe, require, safe, uid
 from app.service import Studio
 
 
 class Hub:
     studio = None
+    shutdown = None
 
-    def __init__(self, base):
+    def __init__(self, base, backup=None, picker=None):
+        self.backup = backup
+        self.picker = picker
         self.base = Path(base).absolute()
         require(
             self.base.parent != self.base and not self.base.resolve().is_relative_to(BASE),
@@ -43,18 +46,55 @@ class Hub:
     def dispatch(self, action, body):
         data = body.get("data", {})
         with self.mutex:
+            if action == "shutdown" and self.shutdown:
+                self.shutdown()
+                return True
+            if action == "pick":
+                require(self.picker and not self.studio, "Pilih lokasi sebelum membuka kegiatan.")
+                folder = self.picker()
+                if folder:
+                    path = Path(folder).resolve()
+                    require(
+                        path.parent != path
+                        and not path.is_relative_to(BASE)
+                        and not path.as_posix().startswith("//"),
+                        "Pilih folder lokal khusus.",
+                    )
+                    probe(path)
+                    if data.get("backup"):
+                        require(
+                            not path.is_relative_to(self.base), "Pilih tujuan di luar folder kerja."
+                        )
+                        self.backup = path
+                    elif path != self.base:
+                        require(
+                            not self.backup or not self.backup.is_relative_to(path),
+                            "Pisahkan folder kerja dan tujuan cadangan.",
+                        )
+                        lock = Lock(path / ".lock")
+                        self.lock.close()
+                        self.lock = lock
+                        self.base = path
+                action = "health"
             if action == "health":
                 return {
                     "base": str(self.base),
+                    "canPick": self.picker is not None,
+                    "backup": str(self.backup or "Backups dalam kegiatan"),
                     "projects": [
-                        p.name for p in self.base.iterdir() if (p / "DB/studio.db").is_file()
+                        p.name
+                        for p in self.base.iterdir()
+                        if p.name.startswith(("Kru - ", "Uji - "))
+                        and (p / "DB/studio.db").is_file()
                     ],
                     "opened": self.studio is not None,
                 }
             if action == "open":
                 name = ("Uji - " if data["demo"] else "Kru - ") + safe(data["name"])
                 if not self.studio:
-                    self.studio = Studio(self.base / name, bool(data["demo"]), live=True)
+                    self.studio = Studio(
+                        self.base / name, bool(data["demo"]), live=True, destination=self.backup
+                    )
                 require(
                     self.studio.root.name == name,
                     "Tutup aplikasi untuk berganti kegiatan.",
@@ -112,9 +152,9 @@ def api(hub, port, token):
             while not await req.is_disconnected():
                 if hub.studio:
                     seq = await asyncio.to_thread(hub.studio.sequence)
-                    if last != seq:
+                    if last != (seq, day()):
                         yield f"id: {seq}\ndata: {seq}\n\n"
-                        last = seq
+                        last = (seq, day())
                 await asyncio.sleep(0.6)
 
         return StreamingResponse(stream(), media_type="text/event-stream")
@@ -137,8 +177,9 @@ def launch():
     parser.add_argument("--data", type=Path, default=Path.home() / "TJ-ID-Studio")
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--backup", type=Path)
     args = parser.parse_args()
-    hub = Hub(args.data)
+    hub = Hub(args.data, args.backup)
     sock = socket.socket()
     sock.bind(("127.0.0.1", args.port))
     port = sock.getsockname()[1]
@@ -155,6 +196,7 @@ def launch():
     )
     try:
         if args.headless:
+            hub.shutdown = lambda: setattr(server, "should_exit", True)
             print(url, flush=True)
             server.run(sockets=[sock])
         else:
@@ -166,9 +208,15 @@ def launch():
                 if sys.platform == "win32":
                     import webview
 
-                    webview.create_window(
+                    window = webview.create_window(
                         "TJ ID Studio", url, width=1280, height=760, min_size=(920, 580)
                     )
+
+                    def choose():
+                        selected = window.create_file_dialog(webview.FileDialog.FOLDER)
+                        return selected[0] if selected else None
+
+                    hub.picker = choose
                     webview.start(gui="edgechromium", private_mode=True)
                 else:
                     webbrowser.open(url)

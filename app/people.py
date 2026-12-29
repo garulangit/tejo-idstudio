@@ -36,6 +36,7 @@ class People:
             """select e.*,a.id aid,a.queue_no,a.arrived_utc,a.state,
    j.state output,j.id job,j.error_code,ap.id approval,
    case when ap.id is not null and (json_extract(ap.identity_json,'$.revision')!=e.revision
+    or exists(select 1 from attendance r join settings st on st.key='retake_'||r.id where r.employee_id=e.id)
     or json_extract(ap.identity_json,'$.template')!=(select max(id) from templates)) then 1 else 0 end stale
    from employee e left join attendance a on e.id=a.employee_id and day=?
    left join approval ap on json_extract(ap.identity_json,'$.id')=e.id and ap.revoked_utc is null
@@ -75,6 +76,11 @@ class People:
                 (*list(p.values())[1:], active, old["id"]),
             )
             id = old["id"]
+            if not active:
+                self.db.execute(
+                    "update attendance set state='skipped' where employee_id=? and state in ('called','waiting','retake') and day=?",
+                    (id, day()),
+                )
         else:
             require(not person.get("id"), "NIK tidak dapat diganti.")
             id = self.db.execute(

@@ -5,9 +5,10 @@ from io import BytesIO
 from renderer import render as rr
 from tools.simulate import chart
 
+from .assets import verify_assets
 from .backup import reconcile
 from .capture import Camera
-from .core import Store, require
+from .core import Store, canonical, digest, require
 from .design import IMPACT, Design
 from .people import People
 from .production import Production
@@ -16,22 +17,31 @@ from .workers import Tasks
 
 class Studio(Tasks, Production, Design, Camera, People, Store):
     def __init__(self, root, demo, live=False, destination=None):
+        verify_assets()
         super().__init__(root, demo)
         self.destination = destination or self.root / "Backups"
-        self.destination.mkdir(parents=True, exist_ok=True)
-        with self.tx():
-            reconcile(self)
-        self.init_camera(live)
-        if live:
-            self.start_worker()
+        try:
+            self.destination.mkdir(parents=True, exist_ok=True)
+            with self.tx():
+                reconcile(self)
+            self.init_camera(live)
+            if live:
+                self.start_worker()
+        except BaseException:
+            self.close()
+            raise
 
     def close(self):
         if getattr(self, "observer", None):
             self.stop.set()
             self.observer.stop()
-            self.observer.join()
-            self.monitor.join()
-            self.worker.join()
+            for thread in [
+                self.observer,
+                getattr(self, "monitor", None),
+                getattr(self, "worker", None),
+            ]:
+                if thread and thread.is_alive():
+                    thread.join()
         super().close()
 
     def state(self):
@@ -74,6 +84,7 @@ class Studio(Tasks, Production, Design, Camera, People, Store):
                     "start",
                     "manual",
                     "link",
+                    "reuse",
                     "session_action",
                     "history",
                     "save",
@@ -89,9 +100,15 @@ class Studio(Tasks, Production, Design, Camera, People, Store):
         }
         require(action in actions, "Perintah tidak dikenal.")
         with self.tx():
+            fingerprint = digest(canonical([action, data]).encode())
             cached = self.one("select result from requests where id=?", key)
             if cached:
-                return json.loads(cached["result"])
+                saved = json.loads(cached["result"])
+                require(
+                    isinstance(saved, dict) and saved.get("fingerprint") == fingerprint,
+                    "Permintaan berbeda menggunakan kunci yang sama.",
+                )
+                return saved["value"]
             result = actions[action](**data)
             if action not in (
                 "state",
@@ -105,5 +122,8 @@ class Studio(Tasks, Production, Design, Camera, People, Store):
                 "preflight",
                 "sample",
             ):
-                self.db.execute("insert into requests values(?,?)", (key, json.dumps(result)))
+                self.db.execute(
+                    "insert into requests values(?,?)",
+                    (key, canonical({"fingerprint": fingerprint, "value": result})),
+                )
             return result

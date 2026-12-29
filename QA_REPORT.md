@@ -18,3 +18,28 @@ Linux. python -m pytest -q PASS 8/0/0 (21,20 dtk), build Vue PASS exit 0. Simula
 ## 05 — Produksi dan pemulihan · 2026-12-29 05:11 UTC · work · basis b56fc88
 
 Linux. python -m pytest -q PASS 10/0/0 (71,43 dtk), npm --prefix frontend run build dan npm audit PASS (exit 0). Uji 2 kru + satu ulang, 17 anggota ZIP dengan dupleks, subset, ruang habis, render ulang, QR 150/300, restore, penolakan traversal. Fase 01–04 sudah di origin/work. Berikutnya audit dan penyelesaian simulasi 600 yang sedang berjalan.
+
+### Audit integrasi atas d492d9a
+
+Lingkungan Linux x86-64, Python 3.12.14, Node 24.22.3, npm 11.19.1, Chromium 156 sistem. Versi Python di constraints.txt dan npm di frontend/package-lock.json. Data hanya workbook kit dan pola JPEG. ZIP masukan diverifikasi CRC, 57 berkas identik dan empat BAT hanya berbeda akhir baris. Tidak ada materi tambahan lokal dalam build.
+
+| Uji | Hasil yang diamati |
+| --- | --- |
+| T01–02 | 600 NIK tetap teks, duplikat, formula, koreksi, transaksi bersamaan, nomor harian, sesi tunggal. |
+| T03 | Lima mode simulator proses terpisah, overwrite nama sama, dedup lintas sesi, pemulihan pending dan penolakan transfer terlambat. Putus USB fisik belum diuji. |
+| T04–05 | Orientasi, matte alfa, GrabCut, validasi crop dan PPI, penanganan nol wajah dan dua deteksi (dua deteksi disimulasikan), NIK, aksen, overflow, SHA master dan blok Impact. Belum mengukur kualitas pada wajah nyata. |
+| T06–07 | Jalur aplikasi dari XLSX ke persetujuan, penggantian versi, PDF vektor, PNG dan JPEG 300 dpi. Skenario 2 kru + sesi ulang, ZIP parsial, dupleks, QR 150/300, render ulang, disk tidak cukup dan hash rusak. Simulasi melewati jalur impor JPEG manual dan mempercepat masa tenang hanya di harness tanpa watcher. Antrean diproses oleh pool sintetis dengan fungsi render aplikasi. |
+| T08 | Empat proses anak dihentikan di batas salin JPEG, approval sebelum commit, penulisan ZIP dan backup. Buka ulang, integrity_check, foreign_key_check, resume, foto dan versi, enam jenis arsip rusak. |
+| T09 | Playwright dengan backend asli dan tujuan selain loopback diblokir. 1366×768, 1920×1080, lebar 1093 pada zoom CSS 125%, tema gelap, tampilan ulang, F2, Esc dan Ctrl+Enter. Ini belum membuktikan skala WebView2 pada Windows. |
+
+Regresi yang ditemukan dan diatasi
+
+- Tiga gagal, satu lulus pada tests/test_safety.py (3,72 dtk). Setelah kunci permintaan diikat ke fingerprint operasi, status revisi mempertimbangkan alasan foto ulang dan antrean nonaktif dilepas, empat lulus (4,80 dtk). Pemakaian ulang arsip kemudian diuji khusus untuk karyawan yang sama.
+- Chromium memperlihatkan label Siap cetak pada backup serta ruang kosong sesaat sebelum foto termuat. Status tugas dialihkan ke Selesai dan uji menunggu foto tampil. Nomor pola tes diberi penjelasan. Build dan Vitest 2/0/0, Playwright 1/0/0 (44,3 dtk) saat regresi kedua.
+- Pemindai menang sebelum event OS pada JPEG lambat saat beban tinggi. pytest 29 lulus dan 1 gagal (113,70 dtk). Konfirmasi event susulan hanya selama pending dalam sesi yang sama. Tes tanpa event harus tetap masuk karantina. Pengujian terarah 3/0/0 (24,72 dtk).
+- Startup headless gagal saat opsi --backup ditambahkan setelah parse_args. Urutan diperbaiki. Shutdown dari E2E memakai permintaan lokal terautentikasi agar proses render ditutup terlebih dahulu.
+- DeprecationWarning dari TestClient FastAPI dengan httpx. Tidak menghambat pengujian. npm audit 0 kerentanan yang dilaporkan, pip check lulus. Vite menyisakan URL /fonts/400 dan /fonts/700 karena disajikan server lokal dari aset kit.
+
+## 06 — Audit, regresi dan uji beban · 2026-12-29 05:25 UTC · work · basis d492d9a
+
+Linux. ruff check app tests tools/acceptance.py, npm run build dan npm test (2/0/0) PASS. python -m pytest -q 31/0/0 (123,67 dtk), npm --prefix frontend run test:e2e 1/0/0 (1,3 menit), exit 0. tools/acceptance.py --synthetic 600 --out eksternal menjalankan batch awal sampai 600 approval efektif, 1800 kandidat awal dan satu foto ulang (1091,02 dtk). Verifikasi ZIP dan restore penuh dijalankan terpisah pada hasil batch itu. Lihat QA_REPORT.md untuk temuan dan batas uji. Lanjutkan tahap Windows dan catat verifikasi akhir.

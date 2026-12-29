@@ -60,6 +60,9 @@ class Tasks:
         return {
             "tasks": tasks,
             "archives": self.archives(),
+            "lastBackup": self.one(
+                "select created from tasks where kind='backup' and state='ready' order by rowid desc limit 1"
+            ).get("created"),
             "interval": int(self.setting("interval", 0)),
             "destination": str(self.destination),
             "inventory": self.one("select count(*) n from inventory")["n"],

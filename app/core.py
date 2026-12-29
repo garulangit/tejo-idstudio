@@ -175,6 +175,9 @@ class Store:
             )
             check_db(self.db)
             migrate(self.db, self.root)
+            self.db.execute(
+                "create unique index if not exists effective on approval(json_extract(identity_json,'$.id')) where revoked_utc is null"
+            )
             with self.tx():
                 self.db.execute("insert or ignore into settings values('demo',?)", (str(demo),))
                 require(

@@ -92,3 +92,23 @@ def test_interrupt(tmp_path):
     s = Studio(tmp_path, True)
     assert s.session()["state"] == "interrupted"
     s.close()
+
+
+def test_event_after_scan(tmp_path):
+    s = Studio(tmp_path, True)
+    sid = begin(s)
+    s.db.execute("update session set opened_utc='2025-01-01T00:00:00+00:00'")
+    a = s.inbox / "delayed.jpg"
+    b = s.inbox / "lost.jpg"
+    a.write_bytes(chart(21))
+    b.write_bytes(chart(22))
+    s.scan()
+    s.observe(a, "")
+    for _ in range(3):
+        s.tick()
+    shots = s.camera_state()["shots"]
+    assert len(shots) == 1 and s.source(shots[0]["id"]) == chart(21)
+    s.session_action(sid, "cancel")
+    s.observe(b, "")
+    assert len([r for r in s.gallery() if r["state"] == "quarantine"]) == 1
+    s.close()

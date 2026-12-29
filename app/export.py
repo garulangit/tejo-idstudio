@@ -155,6 +155,7 @@ def package(root, id, spec):
     verify_qr()
     back = rr.source(rr.M["templates"]["back"])
     files = {BACK: back}
+    expected = {BACK: rr.M["templates"]["back"]["sha256"]}
     paths = {k: [] for k in KINDS}
     for i, r in enumerate(rows):
         check()
@@ -171,7 +172,9 @@ def package(root, id, spec):
                     "Hasil berubah. Render ulang.",
                 )
                 if ext in spec["formats"]:
-                    files[f"{ROOTS[k]}/{ext.upper()}/{nik}.{ext}"] = path
+                    member = f"{ROOTS[k]}/{ext.upper()}/{nik}.{ext}"
+                    expected[member] = r["hashes"][name]
+                    files[member] = path
         if i % 10 == 0:
             atomic(work / "progress", str(i).encode())
     require(len(files) == 1 + 2 * len(rows) * len(spec["formats"]))
@@ -200,7 +203,7 @@ def package(root, id, spec):
     with zipfile.ZipFile(work / label, "w", allowZip64=True) as archive:
         for name, path in files.items():
             check()
-            hashes[name] = checksum(path)
+            hashes[name] = expected.get(name) or checksum(path)
             archive.write(path, name)
     with zipfile.ZipFile(work / label) as archive:
         require(archive.namelist() == list(files))

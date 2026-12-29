@@ -33,3 +33,7 @@ Linux. python -m pytest -q PASS 8/0/0 (21,20 dtk), build Vue PASS exit 0. Simula
 ## 05 — Produksi dan pemulihan · 2026-12-29 05:11 UTC · work · basis b56fc88
 
 Linux. python -m pytest -q PASS 10/0/0 (71,43 dtk), npm --prefix frontend run build dan npm audit PASS (exit 0). Uji 2 kru + satu ulang, 17 anggota ZIP dengan dupleks, subset, ruang habis, render ulang, QR 150/300, restore, penolakan traversal. Fase 01–04 sudah di origin/work. Berikutnya audit dan penyelesaian simulasi 600 yang sedang berjalan.
+
+## 06 — Audit, regresi dan uji beban · 2026-12-29 05:25 UTC · work · basis d492d9a
+
+Linux. ruff check app tests tools/acceptance.py, npm run build dan npm test (2/0/0) PASS. python -m pytest -q 31/0/0 (123,67 dtk), npm --prefix frontend run test:e2e 1/0/0 (1,3 menit), exit 0. tools/acceptance.py --synthetic 600 --out eksternal menjalankan batch awal sampai 600 approval efektif, 1800 kandidat awal dan satu foto ulang (1091,02 dtk). Verifikasi ZIP dan restore penuh dijalankan terpisah pada hasil batch itu. Lihat QA_REPORT.md untuk temuan dan batas uji. Lanjutkan tahap Windows dan catat verifikasi akhir.

@@ -17,6 +17,7 @@ from tools.simulate import chart
 from .core import atomic, checksum, day, digest, now, require, uid
 
 LIMIT = 48_000_000
+RESCAN = "Ditemukan saat pemindaian ulang"
 
 
 def decode(data):
@@ -108,7 +109,7 @@ class Camera:
    left join attendance a on a.id=s.attendance_id left join employee e on e.id=a.employee_id
    left join approval ap on ap.capture_id=c.id order by c.rowid desc""")
 
-    def scan(self, reason="Ditemukan saat pemindaian ulang"):
+    def scan(self, reason=RESCAN):
         require(
             self.inbox.resolve() == self.inbox and self.inbox.is_dir(),
             "Periksa folder Incoming.",
@@ -124,13 +125,28 @@ class Camera:
         except FileNotFoundError:
             return
         key = digest((p.name + "|" + sig).encode())
-        if self.one("select id from capture where source_key=?", key):
+        # Pemindai dapat memperoleh mutex sebelum callback OS. Hanya konfirmasi
+        # event yang sama selama pending dan tanpa melintasi batas sesi.
+        seen = self.one(
+            "select id,reason,state,observed_session from capture where source_key=?", key
+        )
+        if seen:
+            if not reason and seen["state"] == "pending" and seen["reason"] == RESCAN:
+                current = self.session()
+                if current.get("state") == "active" and current["id"] == seen["observed_session"]:
+                    self.db.execute("update capture set reason='' where id=?", (seen["id"],))
             return
         previous = self.one(
             "select t.id from transfers t join capture c on c.id=t.id where filename=? and state='pending'",
             p.name,
         )
         if previous:
+            if not reason:
+                self.db.execute(
+                    """update capture set reason='' where id=? and reason=?
+                and observed_session in (select id from session where state='active')""",
+                    (previous["id"], RESCAN),
+                )
             self.db.execute(
                 "update transfers set signature=?,attempts=0 where id=?",
                 (sig, previous["id"]),
@@ -254,6 +270,10 @@ class Camera:
             r and r["original_rel"] in ("Originals/" + id + ".jpg", "Quarantine/" + id + ".jpg"),
             "Foto tidak ditemukan.",
         )
+        require(
+            (self.root / r["original_rel"]).resolve() == self.root / r["original_rel"],
+            "Tautan pada arsip ditolak.",
+        )
         data = (self.root / r["original_rel"]).read_bytes()
         require(r["sha256"] == digest(data), "Hash foto berubah. Pulihkan cadangan.")
         return data
@@ -348,3 +368,26 @@ class Camera:
             ("skipped" if action == "cancel" else "shooting", s["attendance_id"]),
         )
         self.log("session", sid, action)
+
+    def reuse(self, id, sid, nik):
+        s = self.active(sid)
+        require(s["nik"] == nik, "NIK tidak cocok.")
+        old = self.one(
+            """select c.* from capture c join session prev on c.session_id=prev.id
+         join attendance a on a.id=prev.attendance_id
+         where c.id=? and a.employee_id=? and prev.closed_utc is not null
+         and c.state in ('confirmed','candidate')""",
+            id,
+            s["employee_id"],
+        )
+        require(old, "Pilih foto dari sesi lama karyawan yang sama.")
+        data = self.source(id)
+        new = self.journal(uid(), s, "")
+        path = "Originals/" + new + ".jpg"
+        atomic(self.root / path, data)
+        self.db.execute(
+            "update capture set sha256=?,original_rel=?,session_id=?,state='candidate',reason='Salinan untuk revisi' where id=?",
+            (old["sha256"], path, sid, new),
+        )
+        self.log("capture", new, "Salinan manual", id)
+        return new

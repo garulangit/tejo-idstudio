@@ -325,7 +325,10 @@ class Design:
         )
         self.db.execute("update attendance set state='done' where id=?", (s["attendance_id"],))
         self.db.execute("update session set state='approved',closed_utc=? where id=?", (now(), sid))
-        self.db.execute("delete from settings where key=?", ("retake_" + str(s["attendance_id"]),))
+        self.db.execute(
+            "delete from settings where key in (select 'retake_'||id from attendance where employee_id=?)",
+            (p["id"],),
+        )
         self.log("approval", aid, "Disetujui", job)
         return job
 
