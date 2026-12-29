@@ -36,6 +36,8 @@ module.exports = async ({
     await visible("Simpan & lanjut");
   };
   if (width === 1093) {
+    await click("Ringkas menu");
+    await click("Perluas menu");
     await click("Tambah kru");
     await page.locator("#field0:focus").waitFor();
     await key("Tab");
@@ -48,6 +50,7 @@ module.exports = async ({
     await click("Batal");
     await click("Tutup pesan");
   }
+  await visible("Impor master");
   await click("Impor master");
   await click(/Proses semua valid.*600/);
   await see("600 tersimpan");
@@ -56,11 +59,16 @@ module.exports = async ({
   await shot("kru");
   await search.fill("000600");
   await see("000600");
+  await key("Enter");
+  await see(/1 kru · 0 hadir/);
+  await button("Sunting 000600").waitFor();
+  assert(!timings.some((t) => t[0] === "select"));
   await search.clear();
   await click("Foto");
   await click("Photo Merge");
   await click("Pilih daftar dan folder foto");
   await see(/3 baris/);
+  await visible(/Proses semua valid/);
   await shot("merge");
   await click("Kamera R50");
   await page.locator("#search:focus").waitFor();
@@ -87,6 +95,13 @@ module.exports = async ({
   await page.keyboard.up("Space");
   assert.equal(timings.filter((t) => t[0] === "capture").length, 2);
   await shot("tinjau");
+  if (width === 1093) {
+    const original = page.viewportSize();
+    await page.setViewportSize({ width: 980, height: 500 });
+    await visible("Simpan & lanjut");
+    await visible("Kontrol");
+    await page.setViewportSize(original);
+  }
   await key("Space");
   await button("Kandidat 2").waitFor();
   await proof();
@@ -100,6 +115,7 @@ module.exports = async ({
   await page.locator("#search:focus").waitFor();
   await click("Produksi");
   await see(/2 disetujui/);
+  await visible("Buat ZIP percetakan");
   await shot("produksi");
   assert(await button("Buat ZIP percetakan").isDisabled());
   if (width === 1093) {

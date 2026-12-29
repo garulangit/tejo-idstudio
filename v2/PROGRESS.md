@@ -43,3 +43,7 @@ Build, lint, 25 unittest, 7 integrasi (bagian dari 25) dan uji preferensi lulus.
 ## 2.1 fase 5 · Lindungi perpindahan proyek dan uji identitas ganda · dari d6d1759
 
 Windows 2022 pada d6d1759 lulus build, ikon, bridge sintetis, unduh ulang, SHA dan smoke. Linux di Actions gagal di langkah gabungan, log unduhan terhalang. Pisahkan langkah dan laporkan galat Playwright. Tambah proyek kedua, fokus validasi dan perlindungan transfer. Regresi 1093×614 lulus setelah menunggu baris untuk setiap NIK tersimpan, termasuk dua nama sama, tinjauan, rotasi, manual, pemulihan, salin master dan utilitas. Ulangi Actions dan verifikasi gambar final.
+
+## 2.1 fase 6 · Batasi presensi, periksa ekspor parsial dan rekam layar akhir · dari 5164f43
+
+Pada 5164f43, Enter dari pencarian Data Kru memanggil select. Reproduksi gagal lalu lulus setelah membatasi pemilihan ke Foto dan Tinjau. Cek subset, pembatalan, pergantian revisi, kontras kontrol dan tampilan pendek. PASS lint, kit, build, 25 unittest, preferensi serta Playwright empat viewport, tambahan 980×500 untuk Simpan dan Kontrol. Panduan operator dan 24 layar sesudah. Windows Actions lulus pada 5164f43. Naikkan versi aksi download untuk Node 24. Lanjutkan laporan dan verifikasi PR.

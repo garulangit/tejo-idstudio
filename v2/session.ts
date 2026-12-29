@@ -364,7 +364,12 @@ export class Session {
     setTimeout(() => document.getElementById(id)?.focus(), 20);
   }
   async choose(c: Crew, review = false) {
-    if (this.active || this.identityLocked) return;
+    if (
+      this.active ||
+      this.identityLocked ||
+      (review ? this.tab !== "Tinjau" : this.tab !== "Foto")
+    )
+      return;
     if (
       c[2] &&
       !review &&
@@ -636,7 +641,7 @@ export class Session {
     if (
       target.id === "search" &&
       e.key === "Enter" &&
-      this.tab !== "Produksi" &&
+      (this.tab === "Foto" || this.tab === "Tinjau") &&
       this.query.trim()
     ) {
       e.preventDefault();

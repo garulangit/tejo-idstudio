@@ -87,7 +87,7 @@ jobs:
           retention-days: 14
       - if: runner.os == 'Windows'
         name: Unduh kembali paket dari Actions
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: Tejo-Card-Studio-v2.1-win-x64-portable
           path: v2/build/unduh
