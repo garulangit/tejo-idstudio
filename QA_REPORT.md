@@ -14,3 +14,7 @@ Linux. python -m pytest -q PASS 6/0/0 (18,24 dtk), build Vue PASS exit 0. T02/T0
 ## 04 — Desain dan persetujuan · 2026-12-29 05:05 UTC · work · basis 1c911e4
 
 Linux. python -m pytest -q PASS 8/0/0 (21,20 dtk), build Vue PASS exit 0. Simulasi bertanda, EXIF, crop, nama panjang, aksen, versi lama, blok Impact absen, JPEG terlambat dan NIK salah. GrabCut lokal opsional, tanpa model AI tambahan. Uji dua wajah nyata dan Impact belum dilakukan. Checkpoint lokal. Berikutnya render dan pemulihan.
+
+## 05 — Produksi dan pemulihan · 2026-12-29 05:11 UTC · work · basis b56fc88
+
+Linux. python -m pytest -q PASS 10/0/0 (71,43 dtk), npm --prefix frontend run build dan npm audit PASS (exit 0). Uji 2 kru + satu ulang, 17 anggota ZIP dengan dupleks, subset, ruang habis, render ulang, QR 150/300, restore, penolakan traversal. Fase 01–04 sudah di origin/work. Berikutnya audit dan penyelesaian simulasi 600 yang sedang berjalan.

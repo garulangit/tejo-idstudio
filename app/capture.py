@@ -1,14 +1,20 @@
 """Journal Incoming. Jangan ambil identitas dari nama atau urutan JPEG."""
 
-import time, threading, base64
+import base64
+import sqlite3
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
+
 from PIL import Image, ImageOps
-from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
+from watchdog.observers import Observer
+
 from tools.simulate import chart
-from .core import uid, now, day, require, digest, checksum, atomic
+
+from .core import atomic, checksum, day, digest, now, require, uid
 
 LIMIT = 48_000_000
 
@@ -37,9 +43,7 @@ class Camera:
         self.stable = {}
         self.observer = None
         with self.tx():
-            self.db.execute(
-                "update capture set reason='Transfer terputus' where state='pending'"
-            )
+            self.db.execute("update capture set reason='Transfer terputus' where state='pending'")
             self.scan("Berkas lama")
         if live:
 
@@ -52,10 +56,8 @@ class Camera:
                     ):
                         try:
                             with self.tx():
-                                self.observe(
-                                    Path(event.dest_path or event.src_path), ""
-                                )
-                        except Exception:
+                                self.observe(Path(event.dest_path or event.src_path), "")
+                        except (ValueError, OSError, sqlite3.Error):
                             self.problem = "Event terputus. Periksa Incoming."
 
             self.observer = Observer()
@@ -72,7 +74,7 @@ class Camera:
                     if self.problem:
                         self.problem = ""
                         self.log("camera", 0, "Pulih")
-            except Exception:
+            except (ValueError, OSError, sqlite3.Error):
                 if not self.problem:
                     self.problem = "Periksa izin atau ruang Incoming."
                     with self.tx():
@@ -84,23 +86,21 @@ class Camera:
 
     def camera_state(self):
         s = self.session()
-        return dict(
-            session=s,
-            watch=self.problem
+        return {
+            "session": s,
+            "watch": self.problem
             or (
                 "Folder terpantau"
                 if self.observer and self.observer.is_alive()
                 else "Pemantauan nonaktif"
             ),
-            pending=self.one("select count(*) n from capture where state='pending'")[
-                "n"
-            ],
-            last=self.one("select max(seen_utc) t from capture")["t"],
-            shots=self.rows(
+            "pending": self.one("select count(*) n from capture where state='pending'")["n"],
+            "last": self.one("select max(seen_utc) t from capture")["t"],
+            "shots": self.rows(
                 "select id,state,seen_utc from capture where session_id=? and state in ('candidate','confirmed') order by rowid",
                 s.get("id"),
             ),
-        )
+        }
 
     def gallery(self):
         return self.rows("""select c.id,c.state,c.seen_utc,c.reason,c.original_rel is not null available,c.session_id,
@@ -135,21 +135,14 @@ class Camera:
                 "update transfers set signature=?,attempts=0 where id=?",
                 (sig, previous["id"]),
             )
-            self.db.execute(
-                "update capture set source_key=? where id=?", (key, previous["id"])
-            )
+            self.db.execute("update capture set source_key=? where id=?", (key, previous["id"]))
         else:
             s = self.session()
             if not s or s["state"] != "active":
                 reason = reason or "Di luar sesi aktif"
-            elif (
-                time.time() - datetime.fromisoformat(s["opened_utc"]).timestamp() < 1.5
-            ):
+            elif time.time() - datetime.fromisoformat(s["opened_utc"]).timestamp() < 1.5:
                 reason = "Jeda pengaman sesi"
-            elif (
-                p.lstat().st_mtime
-                < datetime.fromisoformat(s["opened_utc"]).timestamp() - 1
-            ):
+            elif p.lstat().st_mtime < datetime.fromisoformat(s["opened_utc"]).timestamp() - 1:
                 reason = "Waktu berkas mendahului sesi"
             id = self.journal(key, s, reason)
             self.db.execute(
@@ -175,9 +168,7 @@ class Camera:
 
     def tick(self):
         self.scan()
-        for r in self.rows(
-            "select * from transfers join capture using(id) where state='pending'"
-        ):
+        for r in self.rows("select * from transfers join capture using(id) where state='pending'"):
             id = r["id"]
             p = self.inbox / r["filename"]
             try:
@@ -199,9 +190,7 @@ class Camera:
                 self.ingest(id, data)
             except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
                 if r["attempts"] < 16:
-                    self.db.execute(
-                        "update transfers set attempts=attempts+1 where id=?", (id,)
-                    )
+                    self.db.execute("update transfers set attempts=attempts+1 where id=?", (id,))
                     continue
                 self.db.execute(
                     "update capture set state='quarantine',reason='JPEG rusak, hilang atau terkunci' where id=?",
@@ -227,11 +216,7 @@ class Camera:
         s = self.session()
         sha = digest(data)
         reason = r["reason"]
-        if (
-            not s
-            or r["observed_session"] != s["id"]
-            or s["state"] not in ("active", "draining")
-        ):
+        if not s or r["observed_session"] != s["id"] or s["state"] not in ("active", "draining"):
             reason = reason or "Sesi berubah"
         elif stamp:
             try:
@@ -239,8 +224,7 @@ class Camera:
                     tzinfo=timezone(timedelta(hours=7))
                 )
                 if (
-                    t.timestamp()
-                    < datetime.fromisoformat(s["opened_utc"]).timestamp() - 1
+                    t.timestamp() < datetime.fromisoformat(s["opened_utc"]).timestamp() - 1
                     or t.timestamp() > time.time() + 5
                 ):
                     reason = "Periksa jam kamera"
@@ -267,9 +251,7 @@ class Camera:
     def source(self, id):
         r = self.one("select * from capture where id=?", id)
         require(
-            r
-            and r["original_rel"]
-            in ("Originals/" + id + ".jpg", "Quarantine/" + id + ".jpg"),
+            r and r["original_rel"] in ("Originals/" + id + ".jpg", "Quarantine/" + id + ".jpg"),
             "Foto tidak ditemukan.",
         )
         data = (self.root / r["original_rel"]).read_bytes()
@@ -317,8 +299,7 @@ class Camera:
     def start(self, id, revision):
         self.scan()
         require(
-            not self.session()
-            and not self.one("select id from capture where state='pending'"),
+            not self.session() and not self.one("select id from capture where state='pending'"),
             "Selesaikan sesi atau transfer sebelumnya.",
         )
         p = self.one(

@@ -1,16 +1,25 @@
 """Shell offline TJ ID Studio."""
 
-import sys, os, argparse, threading, secrets, socket, asyncio, webbrowser, time
+import argparse
+import asyncio
+import secrets
+import socket
+import sqlite3
+import sys
+import threading
+import time
+import webbrowser
 from pathlib import Path
 
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app.core import Lock, BASE, safe, probe, require, uid
-from app.service import Studio
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, StreamingResponse, FileResponse
-from fastapi.staticfiles import StaticFiles
 import uvicorn
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.core import BASE, Lock, probe, require, safe, uid
+from app.service import Studio
 
 
 class Hub:
@@ -19,8 +28,7 @@ class Hub:
     def __init__(self, base):
         self.base = Path(base).absolute()
         require(
-            self.base.parent != self.base
-            and not self.base.resolve().is_relative_to(BASE),
+            self.base.parent != self.base and not self.base.resolve().is_relative_to(BASE),
             "Pilih folder data khusus di luar aplikasi.",
         )
         probe(self.base)
@@ -36,21 +44,17 @@ class Hub:
         data = body.get("data", {})
         with self.mutex:
             if action == "health":
-                return dict(
-                    base=str(self.base),
-                    projects=[
-                        p.name
-                        for p in self.base.iterdir()
-                        if (p / "DB/studio.db").is_file()
+                return {
+                    "base": str(self.base),
+                    "projects": [
+                        p.name for p in self.base.iterdir() if (p / "DB/studio.db").is_file()
                     ],
-                    opened=self.studio is not None,
-                )
+                    "opened": self.studio is not None,
+                }
             if action == "open":
                 name = ("Uji - " if data["demo"] else "Kru - ") + safe(data["name"])
                 if not self.studio:
-                    self.studio = Studio(
-                        self.base / name, bool(data["demo"]), live=True
-                    )
+                    self.studio = Studio(self.base / name, bool(data["demo"]), live=True)
                 require(
                     self.studio.root.name == name,
                     "Tutup aplikasi untuk berganti kegiatan.",
@@ -76,9 +80,7 @@ def api(hub, port, token):
             or h.get("origin", "http://" + host) != "http://" + host
             or (
                 req.url.path.startswith("/api")
-                and not secrets.compare_digest(
-                    h.get("x-studio", "").encode(), token.encode()
-                )
+                and not secrets.compare_digest(h.get("x-studio", "").encode(), token.encode())
             )
         ):
             return JSONResponse("Akses ditolak.", 403)
@@ -100,10 +102,8 @@ def api(hub, port, token):
             return JSONResponse(str(err), 409)
         except (KeyError, TypeError, AttributeError):
             return JSONResponse("Periksa data masukan.", 422)
-        except Exception:
-            return JSONResponse(
-                "Operasi gagal. Periksa izin folder, berkas dan ruang disk.", 500
-            )
+        except (sqlite3.Error, OSError, RuntimeError):
+            return JSONResponse("Operasi gagal. Periksa izin folder, berkas dan ruang disk.", 500)
 
     @app.get("/api/events")
     async def events(req: Request):
@@ -128,9 +128,7 @@ def api(hub, port, token):
             / ("Poppins_400Regular.ttf" if weight == 400 else "Poppins_700Bold.ttf")
         )
 
-    app.mount(
-        "/", StaticFiles(directory=BASE / "frontend/dist", html=True, check_dir=False)
-    )
+    app.mount("/", StaticFiles(directory=BASE / "frontend/dist", html=True, check_dir=False))
     return app
 
 

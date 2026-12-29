@@ -1,7 +1,8 @@
 import pytest
-from app.main import Hub, api
-from app.core import Store, BASE
 from fastapi.testclient import TestClient
+
+from app.core import BASE, Store
+from app.main import Hub, api
 
 
 def test_api(tmp_path):
@@ -14,9 +15,7 @@ def test_api(tmp_path):
             c.headers.update({"x-studio": "test"})
             for h in [{"host": "evil"}, {"origin": "https://evil"}]:
                 assert c.post("/api/health", json={}, headers=h).status_code == 403
-            assert c.post(
-                "/api/open", json={"data": dict(name="Uji", demo=True)}
-            ).json()["demo"]
+            assert c.post("/api/open", json={"data": {"name": "Uji", "demo": True}}).json()["demo"]
             assert c.post("/api/preflight", json={}).json()["templates"] == 3
             assert c.post("/api/sample", json={}).json().startswith("iVBOR")
     finally:

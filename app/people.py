@@ -1,8 +1,12 @@
-import json, base64, zipfile
-from io import BytesIO
+import base64
+import json
+import zipfile
 from collections import Counter
+from io import BytesIO
+
 from openpyxl import load_workbook
-from .core import canonical, safe, day, now, uid, require
+
+from .core import canonical, day, now, require, safe, uid
 
 FIELDS = ["nik", "name", "position", "operator", "division", "print_name"]
 HEADERS = ["NIK", "Nama", "Jabatan", "Operator", "Divisi", "Nama Cetak"]
@@ -111,7 +115,7 @@ class People:
                             "Rumus atau galat Excel.",
                         )
                         p = validate(
-                            {k: c.value for k, c, h in zip(FIELDS, row, head) if h}
+                            {k: c.value for k, c, h in zip(FIELDS, row, head, strict=True) if h}
                         )
                         old = self.one("select * from employee where nik=?", p["nik"])
                         require(
@@ -120,11 +124,7 @@ class People:
                         )
                         item.update(
                             person={**old, **p},
-                            changes={
-                                k: old[k]
-                                for k in FIELDS
-                                if old and (old[k] or "") != p[k]
-                            },
+                            changes={k: old[k] for k in FIELDS if old and (old[k] or "") != p[k]},
                             existing=bool(old),
                         )
                     except ValueError as e:
@@ -133,18 +133,14 @@ class People:
             finally:
                 book.close()
         except Exception as e:
-            raise ValueError(
-                "Periksa tab Karyawan, ukuran dan header template Excel."
-            ) from e
+            raise ValueError("Periksa tab Karyawan, ukuran dan header template Excel.") from e
         counts = Counter(r["person"]["nik"].lower() for r in report if "person" in r)
         for r in report:
             if "person" in r and counts[r["person"]["nik"].lower()] > 1:
                 r["error"] = "NIK ganda"
         id = uid()
-        self.db.execute(
-            "insert into imports values(?,?,?,null)", (id, canonical(report), now())
-        )
-        return dict(id=id, rows=report)
+        self.db.execute("insert into imports values(?,?,?,null)", (id, canonical(report), now()))
+        return {"id": id, "rows": report}
 
     def commit_import(self, id):
         batch = self.one("select * from imports where id=?", id)
@@ -160,17 +156,13 @@ class People:
 
     def checkin(self, ids):
         today = day()
-        n = self.one(
-            "select coalesce(max(queue_no),0) n from attendance where day=?", today
-        )["n"]
+        n = self.one("select coalesce(max(queue_no),0) n from attendance where day=?", today)["n"]
         for id in ids:
             require(
                 self.one("select id from employee where id=? and active=1", id),
                 "Karyawan tidak aktif.",
             )
-            if self.one(
-                "select id from attendance where employee_id=? and day=?", id, today
-            ):
+            if self.one("select id from attendance where employee_id=? and day=?", id, today):
                 continue
             n += 1
             self.db.execute(

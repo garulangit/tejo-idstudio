@@ -1,13 +1,32 @@
 """Penyimpanan satu kegiatan. Semua penulis melalui transaksi Studio."""
 
-import os, sqlite3, threading, re, json, hashlib, shutil, uuid
+import hashlib
+import json
+import os
+import re
+import shutil
+import sqlite3
+import threading
+import uuid
+from contextlib import closing, contextmanager
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
-from contextlib import contextmanager, closing
-from datetime import datetime, timezone, timedelta
+
 from renderer import render as rr
 
 BASE = Path(__file__).resolve().parents[1]
-FOLDERS = "DB Incoming Originals Selected Processed Quarantine Production Exports Backups Logs".split()
+FOLDERS = [
+    "DB",
+    "Incoming",
+    "Originals",
+    "Selected",
+    "Processed",
+    "Quarantine",
+    "Production",
+    "Exports",
+    "Backups",
+    "Logs",
+]
 
 
 def uid():
@@ -15,7 +34,7 @@ def uid():
 
 
 def now():
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def day():
@@ -46,7 +65,7 @@ def safe(name):
         and re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9 _.-]{0,63}", name)
         and not name.endswith((" ", "."))
         and not re.fullmatch(
-            r"CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]", name.split(".")[0].rstrip(), re.I
+            r"CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]", name.split(".")[0].rstrip(), re.IGNORECASE
         ),
         "Nama atau NIK tidak aman untuk Windows.",
     )
@@ -91,7 +110,7 @@ class Lock:
                 fcntl.flock(self.file, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             self.file.close()
-            raise ValueError("Studio sudah dibuka. Kembali ke jendela aktif.")
+            raise ValueError("Studio sudah dibuka. Kembali ke jendela aktif.") from None
 
     def close(self):
         self.file.close()
@@ -157,17 +176,13 @@ class Store:
             check_db(self.db)
             migrate(self.db, self.root)
             with self.tx():
-                self.db.execute(
-                    "insert or ignore into settings values('demo',?)", (str(demo),)
-                )
+                self.db.execute("insert or ignore into settings values('demo',?)", (str(demo),))
                 require(
                     self.setting("demo") == str(demo),
                     "Simulasi dan produksi wajib terpisah.",
                 )
                 if not self.one("select id from templates"):
-                    self.db.execute(
-                        "insert into templates values(1,?,?)", (canonical(rr.M), now())
-                    )
+                    self.db.execute("insert into templates values(1,?,?)", (canonical(rr.M), now()))
                 self.db.execute(
                     "update session set state='interrupted',revision=revision+1 where state in ('active','draining','review')"
                 )
@@ -201,9 +216,7 @@ class Store:
         return dict(row) if row else {}
 
     def setting(self, key, default=""):
-        return self.one("select value from settings where key=?", key).get(
-            "value", default
-        )
+        return self.one("select value from settings where key=?", key).get("value", default)
 
     def log(self, kind, id, event, detail=""):
         self.db.execute(
@@ -216,21 +229,21 @@ class Store:
             rr.source(spec)
         for f in rr.M["fonts"].values():
             rr.fontdata(str(rr.ROOT / (f["file"] or f["preview_alternative"])))
-        return dict(
-            free=min(probe(self.root / f) for f in FOLDERS),
-            templates=3,
-            incoming=str(self.root / "Incoming"),
-            backup=str(self.root / "Backups"),
-        )
+        return {
+            "free": min(probe(self.root / f) for f in FOLDERS),
+            "templates": 3,
+            "incoming": str(self.root / "Incoming"),
+            "backup": str(self.root / "Backups"),
+        }
 
     def sequence(self):
         with self.mutex:
             return self.one("select coalesce(max(seq),0) n from event_log")["n"]
 
     def state(self):
-        return dict(
-            project=self.root.name,
-            demo=self.demo,
-            day=day(),
-            seq=self.one("select coalesce(max(seq),0) n from event_log")["n"],
-        )
+        return {
+            "project": self.root.name,
+            "demo": self.demo,
+            "day": day(),
+            "seq": self.one("select coalesce(max(seq),0) n from event_log")["n"],
+        }

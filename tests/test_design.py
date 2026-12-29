@@ -1,11 +1,14 @@
-import pytest, base64
 from io import BytesIO
+
+import pytest
 from PIL import Image
-from app.design import DEFAULT, KINDS, fonts, calibrated, rr, suggest
+
 from app.capture import decode
+from app.design import DEFAULT, KINDS, calibrated, fonts, suggest
 from app.service import Studio
-from .test_capture import begin
 from tools.simulate import chart
+
+from .test_capture import begin
 
 
 def review(s):
@@ -15,7 +18,7 @@ def review(s):
         s.session_action(sid, "drain")
         s.quiet -= 2
         s.tick()
-        return dict(id=id, sid=sid, crops=dict.fromkeys(KINDS, DEFAULT))
+        return {"id": id, "sid": sid, "crops": dict.fromkeys(KINDS, DEFAULT)}
 
 
 def test_design(tmp_path, monkeypatch):

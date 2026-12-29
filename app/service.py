@@ -1,17 +1,29 @@
-from .design import Design, IMPACT
-from .capture import Camera
-from .people import People
-from .core import Store, require
-from tools.simulate import chart
-from renderer import render as rr
+import base64
+import json
 from io import BytesIO
-import base64, json
+
+from renderer import render as rr
+from tools.simulate import chart
+
+from .backup import reconcile
+from .capture import Camera
+from .core import Store, require
+from .design import IMPACT, Design
+from .people import People
+from .production import Production
+from .workers import Tasks
 
 
-class Studio(Design, Camera, People, Store):
-    def __init__(self, root, demo, live=False):
+class Studio(Tasks, Production, Design, Camera, People, Store):
+    def __init__(self, root, demo, live=False, destination=None):
         super().__init__(root, demo)
+        self.destination = destination or self.root / "Backups"
+        self.destination.mkdir(parents=True, exist_ok=True)
+        with self.tx():
+            reconcile(self)
         self.init_camera(live)
+        if live:
+            self.start_worker()
 
     def close(self):
         if getattr(self, "observer", None):
@@ -19,6 +31,7 @@ class Studio(Design, Camera, People, Store):
             self.observer.stop()
             self.observer.join()
             self.monitor.join()
+            self.worker.join()
         super().close()
 
     def state(self):
@@ -27,12 +40,13 @@ class Studio(Design, Camera, People, Store):
             impact=IMPACT.is_file(),
             people=self.roster(),
             **self.camera_state(),
+            **self.task_state(),
         )
 
     def sample(self):
         with rr.render(
             "front",
-            dict(name="KRU UJI", position="PRAMUDI", nik="000001"),
+            {"name": "KRU UJI", "position": "PRAMUDI", "nik": "000001"},
             BytesIO(chart(1)),
             preview=True,
         ) as d:
@@ -42,7 +56,32 @@ class Studio(Design, Camera, People, Store):
         actions = {
             **{
                 k: getattr(self, k)
-                for k in "template calibrate suggest preview approve retake gallery thumb start manual link session_action history save preview_import commit_import checkin queue".split()
+                for k in [
+                    "folder",
+                    "recap",
+                    "schedule",
+                    "control",
+                    "interval",
+                    "retry",
+                    "template",
+                    "calibrate",
+                    "suggest",
+                    "preview",
+                    "approve",
+                    "retake",
+                    "gallery",
+                    "thumb",
+                    "start",
+                    "manual",
+                    "link",
+                    "session_action",
+                    "history",
+                    "save",
+                    "preview_import",
+                    "commit_import",
+                    "checkin",
+                    "queue",
+                ]
             },
             "state": self.state,
             "preflight": self.preflight,
@@ -66,7 +105,5 @@ class Studio(Design, Camera, People, Store):
                 "preflight",
                 "sample",
             ):
-                self.db.execute(
-                    "insert into requests values(?,?)", (key, json.dumps(result))
-                )
+                self.db.execute("insert into requests values(?,?)", (key, json.dumps(result)))
             return result

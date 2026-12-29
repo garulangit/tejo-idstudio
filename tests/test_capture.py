@@ -1,12 +1,17 @@
-import sys, subprocess, time, pytest
-from app.service import Studio
+import subprocess
+import sys
+import time
+
+import pytest
+
 from app.core import BASE, uid
+from app.service import Studio
 from tools.simulate import chart
 
 
 def begin(s):
     with s.tx():
-        i = s.save(dict(name="A", position="KRU", nik="000023", operator="AMI"))
+        i = s.save({"name": "A", "position": "KRU", "nik": "000023", "operator": "AMI"})
         s.checkin([i])
         s.queue(1, "called")
         return s.start(1, 1)
@@ -25,7 +30,7 @@ def test_watch(tmp_path):
     try:
         sid = begin(s)
         with pytest.raises(ValueError):
-            s.call("start", dict(id=1, revision=1), uid())
+            s.call("start", {"id": 1, "revision": 1}, uid())
         time.sleep(1.6)
         n = 1
         for mode in ["normal", "slow", "rename", "duplicate", "broken"]:
@@ -56,7 +61,7 @@ def test_watch(tmp_path):
         assert s.source(shots[0]["id"]) == chart(1)
         (s.inbox / "TEST_000001.JPG").write_bytes(chart(33))
         wait_for(lambda: len(s.call("state", {}, uid())["shots"]) == 8)
-        s.call("session_action", dict(sid=sid, action="drain"), uid())
+        s.call("session_action", {"sid": sid, "action": "drain"}, uid())
         wait_for(lambda: s.call("state", {}, uid())["session"]["state"] == "review")
         (s.inbox / "late.JpG").write_bytes(chart(100))
         wait_for(lambda: s.call("gallery", {}, uid())[0]["state"] == "quarantine")
