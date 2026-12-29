@@ -25,6 +25,6 @@ a = Analysis([str(root/"app/main.py")],pathex=[str(root)],binaries=[],datas=asse
              hiddenimports=hidden,excludes=["pytest","tkinter","matplotlib","IPython","PyQt5","PyQt6","PySide6"],noarchive=False)
 pyz = PYZ(a.pure)
 exe = EXE(pyz,a.scripts,[],exclude_binaries=True,name="TJ-ID-Studio",
-          icon=str(root/"build/studio.ico"),debug=False,strip=False,upx=False,console=False,
+          version=str(root/"windows/version.txt"), icon=str(root/"build/studio.ico"),debug=False,strip=False,upx=False,console=False,
           disable_windowed_traceback=True)
 coll = COLLECT(exe,a.binaries,a.datas,strip=False,upx=False,name="TJ-ID-Studio")

@@ -12,6 +12,7 @@
 AppId={{86446407-63A8-4473-BC37-415FA600662E}
 AppName=TJ ID Studio
 AppVersion={#BuildName}
+VersionInfoVersion=1.1.0.1
 DefaultDirName={localappdata}\Programs\TJ ID Studio
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes

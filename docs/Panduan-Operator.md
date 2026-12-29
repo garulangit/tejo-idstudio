@@ -1,14 +1,21 @@
-# Panduan operator
-Mulai di Simulasi. Buka Pengaturan, uji kartu dan catat folder Incoming. Folder terpantau hanya menunjukkan pemantauan berkas. Simulasi dan produksi memakai direktori terpisah. Jangan gunakan foto karyawan untuk latihan.
-## 1. Karyawan dan presensi
-Buat kegiatan Produksi kosong setelah uji diterima. Isi Master_Karyawan.xlsx pada tab Karyawan. Gunakan NIK bertipe teks. Buka Karyawan, Impor Excel, periksa baris tertolak dan perubahan sebelum menyimpan. Klik nama untuk riwayat, koreksi, atau nonaktif. Hanya penerbit AMI didukung oleh master saat ini.
-Gunakan F2, cocokkan NIK, nama, jabatan dan operator. Klik Hadir, Panggil, lalu Mulai foto. Lewati mempertahankan nomor antrean. Untuk presensi massal pastikan urutan yang ditampilkan benar.
-## 2. Kamera dan persetujuan
-Hubungkan R50 dengan kabel data USB, buka EOS Utility, pilih Photo Import/Remote Control dan Remote Shooting. Simpan JPEG langsung ke Incoming kegiatan aktif tanpa subfolder. Uji satu jepretan sebelum memulai. Setelah mulai sesi, beri jeda dua detik sebelum menjepret. EOS Utility menguasai kamera.
-Pilih thumbnail dengan klik atau panah. Hentikan pemotretan, pilih Tinjau desain dan tunggu transfer. Atur Kartu dan Board masing-masing. Periksa rambut, bahu, latar putih opsional dan PPI. Klik Perbarui pratinjau. Ctrl+Enter membuka konfirmasi setelah pratinjau tersedia. Esc untuk kembali. Cocokkan NIK dan kedua desain dengan orang di depan Anda sebelum menyetujui. Tunggu pesan tersimpan. Mulai orang berikutnya secara manual.
-## 3. Penanganan masalah
-Jika transfer tertunda, periksa kabel, ruang, folder EOS Utility dan Galeri. Periksa foto karantina lalu ketik ulang NIK untuk menautkan. Bila belum terkirim, impor JPEG dari kartu memori hanya untuk orang yang sedang aktif. Setelah listrik putus periksa sesi terputus dan arsip sebelum melanjutkan. Jika salah pilih setelah persetujuan, buka Galeri, pilih Foto ulang dengan alasan, panggil lagi dan ambil foto baru atau gunakan salinan sesi lama orang yang sama.
-Jika teks melebihi batas, minta Nama Cetak resmi. Batalkan sesi sebelum koreksi. Gunakan Template untuk kalibrasi berversi dan lakukan proof ulang. Tanpa Impact reguler, produksi ditahan. Minta TI memulihkan font lalu buka ulang studio.
-## 4. Produksi dan backup
-Pilih format dan tinjau jumlah siap di Produksi. Tunda atau lanjutkan ekspor bila perlu. Untuk cetak ulang gunakan versi efektif yang telah diperiksa. Kirim hanya Cetak.zip dari Exports. Simpan manifest, rekap, foto, database dan backup secara internal. Periksa ukuran 100%, arah balik, tujuan QR, warna dan bleed bersama vendor.
-Di Pengaturan pilih interval dan Backup sekarang. Tunggu Selesai. Pulihkan ZIP ke nama kegiatan baru, buka ulang dan bandingkan jumlah serta satu render ulang. Jika database lama tidak bisa dibuka, buat kegiatan kosong bermode sama dan pilih lokasi backup sebelumnya. Pertahankan sumber lama.
+# TJ ID Studio Desktop 1.1
+Satu operator, satu laptop. Buka TJ-ID-Studio.exe. Gunakan Simulasi untuk latihan dan data sintetis. Hasil simulasi diberi tanda dan tidak boleh dicetak.
+## Hari pertama
+Pilih folder data lokal di luar instalasi dan cadangan di disk kedua. Gunakan nama kegiatan yang sama untuk seluruh periode. Pada kegiatan baru, Board 1.1 otomatis aktif. Untuk kegiatan lama, tombol Terapkan untuk pekerjaan baru mempertahankan hasil dan kartu lama. Periksa kembali kalibrasi dan proof.
+Impor satu kali dari Karyawan lalu Impor Excel. Isi tab Karyawan dari Master_Karyawan.xlsx, NIK bertipe teks termasuk nol awal. Cek kesalahan dan perubahan sebelum menyimpan. Master penerbit saat ini AMI. Koreksi atau nonaktifkan lewat nama kru.
+## Kamera dan uji JPEG
+Hubungkan Canon R50 lewat USB data. Di EOS Utility pilih Remote Shooting dan penyimpanan ke komputer. Dari Studio salin lokasi Incoming ke Destination Folder. Matikan pembuatan subfolder tanggal. Gunakan JPEG penuh dan samakan jam kamera dengan WIB. Folder terpantau hanya menunjukkan status folder.
+Saat tidak ada sesi, pilih Uji transfer. Jepret satu pola uji. Tunggu status JPEG terbaca lalu Akhiri uji. File uji terpisah di karantina, jangan tautkan ke kru.
+## Satu kru
+Di Studio ketik nama atau NIK. Periksa nomor dan jabatan bila nama mirip. Enter saat satu hasil atau Hadir menambah antrean. Saat kosong gunakan Hadir dan Mulai, atau Panggil berikutnya. Presensi massal tetap ada pada menu Presensi.
+Cocokkan nomor tiket, NIK dan nama sebelum memotret. Tunggu dua detik. Jepret dari kamera atau EOS Utility. Foto valid terakhir dipilih otomatis sampai Anda memilih thumbnail sendiri. Koreksi crop kartu dan Board terpisah. Periksa kedua pratinjau, ketajaman, rambut, bahu, PPI dan teks. Klik desain untuk memperbesar.
+Hentikan pemotretan dan tunggu transfer selesai. Simpan dan Lanjut menyetujui identitas, foto dan kedua desain. Tunggu pesan tersimpan lalu panggil orang berikutnya. Siap cetak muncul setelah validasi hasil. Jangan mulai orang baru ketika transfer bermasalah.
+## Pemulihan dan besok
+Jika foto tertahan, cocokkan wajah dan NIK di Galeri. Tautkan hanya bila pasti atau biarkan di karantina. Jika transfer gagal, cek kabel, ruang disk, folder dan kartu memori. Gunakan Pemulihan lalu Impor JPEG untuk kru aktif. Jangan hapus file kamera. Untuk mengulang hasil disetujui pilih Foto ulang dan masukkan alasan. Versi sebelumnya tetap diarsipkan.
+Dashboard membedakan hari ini dan total. Selesai hari ini menjadwalkan backup. Periksa status aktual di Pengaturan. Atur interval otomatis, buat cadangan sebelum menutup dan uji Pulihkan ke nama baru. Tunggu transfer serta penyimpanan koreksi, lalu tutup jendela.
+Besok buka EXE. Periksa nama kegiatan dan Incoming sebelum mulai. Jangan impor ulang. Tiket baru mulai 001 menurut WIB. Tertunda sebelumnya dapat dipanggil ulang lewat Hadir hari ini. Sesi terputus harus diperiksa. Lanjutkan sesi hanya untuk orang yang sama, pindahkan ke tinjauan untuk memeriksa kandidat lama, atau batalkan. Tiket aktif lintas tengah malam mempertahankan hari asal.
+Jika drive hilang sambungkan kembali atau pilih folder induk yang berisi kegiatan. Untuk berpindah gunakan Pengaturan lalu Pilih kegiatan lain saat buka ulang. Untuk pemulihan dari disk kedua pilih lokasi cadangan saat wizard, buka kegiatan kosong bermode sama, kemudian Pulihkan. Jangan menimpa sumber.
+## Produksi
+Impact reguler berlisensi wajib untuk Board produksi. Jika terhalang, arsip foto dan koreksi tetap disimpan. Pasang font resmi dan buka ulang. Teks panjang perlu Nama Cetak resmi. Uji hasil ukuran 100 persen, QR, balik kartu dan warna dengan vendor.
+Di Produksi pilih hari tiket, semua hari, kru tertentu atau Belum diekspor. Periksa jumlah dikecualikan dan campuran versi. Untuk revisi tanpa foto ulang pilih Revisi Board, periksa gambar dan setujui. Kartu disalin tanpa perubahan. Untuk ekspor susulan setelah revisi, pastikan vendor mengetahui bagian mana yang perlu dicetak lagi.
+Pilih PDF untuk PDF gabungan, JPG atau PNG untuk raster. Tunggu Selesai. Hanya Cetak.zip untuk vendor. Rekap internal, manifest, foto asli, database dan cadangan wajib tetap privat.

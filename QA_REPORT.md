@@ -1,3 +1,10 @@
+# Desktop 1.1.0-rc · satu laptop
+Basis work 77c44b7. Kandidat uji, produksi ditahan. Hasil batch per build berada di summary.json. Skrip Windows mensyaratkan jumlah unik 120, 255, 600 setelah satu impor dan satu foto ulang, dua berkas gabungan, 1.200 penanda dan validasi isi ZIP. Paket simulasi menggunakan Oswald bertanda. Periksa commit pada Test-Report dan hasil job sebelum menggunakan artefak.
+## Bukti awal Linux
+Baseline 32 pytest dan 2 Vitest. Regresi backend 33 pytest lulus serta uji tambahan restart terfokus lulus. Self-test sumber berhasil. Uji antarmuka awal mendapati aksi simulasi terlewat ketika presensi belum selesai. Tombol kini ditahan saat sibuk dan tes menunggu konfirmasi NIK. Seluruh pengujian berupa data sintetis. Detail run berikutnya dicatat di PROGRESS.md.
+## Penerimaan terpisah
+Belum ada uji interaktif EXE pada laptop tujuan, EOS Utility dan R50 fisik, Impact produksi atau proof. Uji dua kali buka EXE, dialog pilih folder, keluar dan masuk ulang, kabel terlepas saat transfer, dua hari dengan jam WIB, restore disk kedua, cetakan dan QR. Periksa vendor ZIP tanpa data sumber. Dokumentasikan bukti untuk SHA kandidat.
+## Arsip pengujian v1.0
 
 ## 01 — Fondasi desktop lokal · 2026-12-29 04:57 UTC · work · basis 5176e39
 

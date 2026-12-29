@@ -1,4 +1,6 @@
-# TJ ID Studio · kandidat pengujian 1.0
+# TJ ID Studio · kandidat pengujian 1.1.0-rc
+
+Lihat [panduan lintas hari](docs/Panduan-Operator.md) dan [audit Board](docs/Board-v11.md). Basis pengembangan work. Bukti versi 1.0 tetap historis.
 
 Aplikasi lokal berbahasa Indonesia untuk presensi dan pembuatan kartu serta ID Board kru Trans Jogja. Satu laptop, satu sesi kamera, transfer JPEG dari Canon EOS Utility. SQLite dan arsip berada di folder kegiatan. Tidak memerlukan akun, API eksternal atau server LAN.
 
@@ -34,7 +36,7 @@ Pemeriksa acceptance menjalankan ulang pytest dan Playwright, menguji batch sint
 
 ## Build dan penerimaan
 
-Di Windows pasang dependensi dari requirements-dev.txt dalam .venv dan Inno Setup 6 terbaru. Jalankan BUILD_WINDOWS.bat untuk kedua paket atau BUILD_INSTALLER.bat / BUILD_PORTABLE.bat. RUN_DIAGNOSTICS.bat memeriksa lingkungan. Workflow PR internal ke main atau pemicu manual membangun paket lewat windows/build.ps1. Smoke instalasi dan uninstall otomatis dibatasi pada runner GitHub-hosted. Belum ada persetujuan rilis resmi.
+Di Windows pasang dependensi dari requirements-dev.txt dalam .venv dan Inno Setup 6 terbaru. Jalankan BUILD_WINDOWS.bat untuk kedua paket atau BUILD_INSTALLER.bat / BUILD_PORTABLE.bat. RUN_DIAGNOSTICS.bat memeriksa lingkungan. Workflow PR internal ke work dan main atau pemicu manual membangun paket lewat windows/build.ps1. Smoke instalasi dan uninstall otomatis dibatasi pada runner GitHub-hosted. Belum ada persetujuan rilis resmi.
 
 - [Checkpoint](PROGRESS.md) dan [laporan pengujian](QA_REPORT.md)
 - [Kriteria T01–T12 dan bukti per commit](docs/10-QA.md)

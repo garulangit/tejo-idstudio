@@ -36,7 +36,7 @@ if($Mode -eq "diagnose"){
 foreach($File in @("app/main.py","frontend/index.html","frontend/package-lock.json","windows/TJ-ID-Studio.spec","tools/acceptance.py")){
     if(!(Test-Path $File)){throw "Belum dapat build. Codex perlu menyelesaikan $File sesuai MASTER_PROMPT.md"}
 }
-$Tag="1.0.0-rc."+(Get-Date -Format "yyyyMMddHHmmss")
+$Tag="1.1.0-rc."+(Get-Date -Format "yyyyMMddHHmmss")
 $Out=Join-Path $Root "release/$Tag"
 New-Item -ItemType Directory -Path $Out | Out-Null
 Invoke-Checked $Python @("tools/check_kit.py")
@@ -62,10 +62,10 @@ Invoke-Checked $Python @("tools/acceptance.py","--synthetic","600","--out","$Out
 $Commit=(git rev-parse HEAD)
 if($LASTEXITCODE -ne 0){throw "Tidak dapat menentukan commit"}
 $Summary=Get-Content "$Out/qa/summary.json" -Raw -Encoding UTF8 | ConvertFrom-Json
-if($Summary.status -ne "PASS" -or $Summary.verified_photo_markers -ne 1200){throw "QA tidak lengkap"}
+if(($Summary.unique -join ",") -ne "120,255,600" -or $Summary.status -ne "PASS" -or $Summary.verified_photo_markers -ne 1200){throw "QA tidak lengkap"}
 $Docs=Join-Path $Out "Panduan"
 New-Item -ItemType Directory -Path $Docs | Out-Null
-Copy-Item "build/guides/Panduan-*.pdf","sample-data/Master_Karyawan.xlsx","QA_REPORT.md","$Out/qa/summary.json" $Docs
+Copy-Item "build/guides/Panduan-*.pdf","sample-data/Master_Karyawan.xlsx","QA_REPORT.md","docs/Board-v11.md","$Out/qa/summary.json" $Docs
 @("# TJ ID Studio $Tag","Commit $Commit","Self-test EXE lulus. Simulasi 600 kru, 1200 penanda, 3600 keluaran individual.","Lihat summary.json dan QA_REPORT.md. T10 sampai T12 serta produksi dengan Impact masih memerlukan bukti lapangan.") | Set-Content "$Docs/Test-Report.md" -Encoding UTF8
 Copy-Item -Recurse $Docs "$Stage/Panduan"
 Compress-Archive -Path $Docs -DestinationPath "$Out/TJ-ID-Studio-Panduan-$Tag.zip"

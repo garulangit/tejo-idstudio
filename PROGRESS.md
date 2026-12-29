@@ -69,3 +69,6 @@ Hub mengingat kegiatan, draf SQLite, validasi pratinjau aktif dan karantina. Lin
 
 ### v1.1 04–06 Studio cepat dan ekspor versi
 Uji UI awal gagal saat klik simulasi bersamaan penulisan Hadir. Tombol ditahan ketika sibuk, tes memeriksa NIK antrean sebelum jepretan kedua. Build frontend dan self-test sumber lulus. Uji multihari proses baru 120/480 lulus.
+
+### v1.1 07 Kandidat Windows desktop
+Regresi backend 33 lulus dan restart tambahan lulus. Penunjuk status batch dan gerbang perangkat di QA_REPORT.md. WebView2 dan fallback localhost tetap dipakai.
