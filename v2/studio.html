@@ -18,7 +18,7 @@
 }@else{
 @if(tab==='Studio'){
 <div class="row">@for(m of ['Live View','Manual','Import'];track m){<button [class.primary]="mode===m" (click)="change(m)" [disabled]="running||busy||!!active&&m==='Import'">{{m}}</button>}
-@if(!active){<button (click)="inspect(false)" [disabled]="running">Muat data kru</button><button [disabled]="running" (click)="tab='Kru';edit=['','','','','','']">+ Tambah kru</button>}</div>
+@if(!active){<button (click)="inspect(false)" [disabled]="running">Muat data kru</button><button [disabled]="running" (click)="tab='Kru';original='';edit=['','','','','','']">+ Tambah kru</button>}</div>
 @if(mode==='Import'){
 <section><h2>Photo Merge</h2><p>Pilih daftar CSV atau XLSX, lalu folder sumber foto. Posisi dibaca sebagai Jabatan.</p>
 <button [disabled]="running" (click)="inspect(true)">Pilih daftar dan folder foto</button>
@@ -31,13 +31,13 @@
 @if(tab==='Kru'||(tab==='Studio'&&!active&&mode!=='Import')){
 <section>
 @if(edit.length){
-<h2>Data kru</h2>@for(label of ['NIK','Nama','Jabatan','Operator','Divisi','Nama Cetak'];track label;let i=$index){<label>{{label}}<input [(ngModel)]="edit[i]"></label>}
+<h2>Data kru</h2>@for(label of ['NIK','Nama','Jabatan','Operator','Divisi','Nama Cetak'];track label;let i=$index){<label>{{label}}<input [readonly]="i===0&&!!original" [(ngModel)]="edit[i]"></label>}
 <button class="primary" (click)="update()">Simpan data</button><button (click)="edit=[]">Batal</button>
 }@else{
 <div class="row"><input id="search" placeholder="Cari nama atau NIK" [(ngModel)]="query" aria-label="Cari nama atau NIK"><b>{{matches.length}} kru · {{s.present}} hadir</b></div>
 @if(!s.crew.length){<p>Muat master atau tambah satu orang untuk memulai sesi.</p>}
 @for(c of matches.slice(0,100);track c[0][0]){<div class="line"><button (click)="choose(c)">{{c[0][0]}} · {{c[0][1]}}</button>{{c[0][2]}} / {{c[0][3]}} / {{c[0][4]}}<span>{{c[1]}}</span>
-@if(tab==='Kru'){<button (click)="edit=c[0].slice()">Sunting</button>}</div>}
+@if(tab==='Kru'){<button (click)="original=c[0][0];edit=c[0].slice()">Sunting</button>}</div>}
 @if(matches.length>100){<p>100 pertama • Persempit pencarian untuk melihat kru lainnya.</p>}
 }</section>}
 @if(tab==='Studio'&&active){
@@ -45,7 +45,7 @@
 @if(mode==='Manual'){
 <button class="primary" (click)="picture('manual')">Pilih foto</button>
 <button (click)="monitor()">{{watch?'Hentikan pemantauan':'Pantau folder EOS'}}</button>
-@if(watch){<p>Folder dipantau · {{pending}} transfer</p>}
+@if(watch){<p>Folder dipantau · {{pending}} transfer · {{broken}} JPEG rusak</p>}
 @if(s.inbox.length){<p>Perlu cek • konfirmasi identitas sebelum menyimpan</p>
 @for(h of s.inbox;track h){<button (click)="picture('inbox',{h})">Periksa {{h.slice(0,8)}}</button>} }
 }@else if(info.canon||s.sim){

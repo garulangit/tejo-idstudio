@@ -18,6 +18,7 @@ if($Canon){
 }
 $blocked=Get-ChildItem $dir -Recurse -Include EDSDK*,EdsImage*,impact.ttf,*.sqlite*,*.db,*.lib,*.xlsx | Where-Object {$_.Name -notin @('Master-Karyawan.xlsx','Photo-Merge.xlsx')}
 if (!$Canon -and $blocked){throw "Konten tak diizinkan $($blocked.Name)"}
+Copy-Item README.md,QA.md $dir
 $zip='release/TJ-ID-Studio-v2-win-x64-portable.zip'
 Compress-Archive -Path "$dir/*" -DestinationPath $zip -Force
 $tmp=Join-Path ([IO.Path]::GetTempPath()) ("TJ smoke "+[guid]::NewGuid())
@@ -27,6 +28,7 @@ if(!$p.WaitForExit(120000)){$p.Kill();throw 'Timeout desktop'}
 Get-Content "$tmp/out.log","$tmp/err.log"
 if($p.ExitCode -ne 0){throw "Smoke gagal $($p.ExitCode)"}
 $hash=(Get-FileHash $zip).Hash
-if($env:GITHUB_ACTIONS){Write-Host "::notice::Portable SHA256 $hash"}
+$impact=Test-Path "$env:WINDIR/Fonts/impact.ttf"
+if($env:GITHUB_ACTIONS){Write-Host "::notice::Portable SHA256 $hash Impact=$impact"}
 "$hash  $(Split-Path $zip -Leaf)" | Set-Content release/SHA256SUMS.txt
 "Windows x64 • smoke UI + simulator + render + buka ulang PASS • Canon bridge $Canon • tanpa tanda tangan • R50 belum diuji • $hash" | Set-Content release/QA.txt

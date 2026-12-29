@@ -8,7 +8,11 @@ const smoke = process.argv.includes("--smoke");
 if (smoke)
   app.setPath("userData", fs.mkdtempSync(path.join(os.tmpdir(), "TJ smoke ")));
 if (!app.requestSingleInstanceLock()) app.quit();
-let control;
+let control,
+  watcher,
+  dirty = true,
+  scanAt = 0,
+  lastScan;
 let child, win, recent, project, output, pending;
 function rpc(op, a = {}) {
   if (pending || !child || child.exitCode !== null)
@@ -105,6 +109,12 @@ async function run(event, op, args = {}) {
     ).filePath;
     if (!a.file) return;
   }
+  if (op === "scan") {
+    if (!dirty && lastScan && !lastScan.pending && Date.now() - scanAt < 2000)
+      return lastScan;
+    dirty = false;
+    scanAt = Date.now();
+  }
   let data;
   if (op === "export") {
     if (control) throw Error("Ekspor sedang berjalan");
@@ -117,12 +127,31 @@ async function run(event, op, args = {}) {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   } else data = await rpc(op, a);
+  if (op === "scan") lastScan = data;
+  if (["watch", "connect", "open", "restore", "create"].includes(op)) {
+    watcher?.close();
+    watcher = undefined;
+    lastScan = undefined;
+    if (op === "watch" && a.folder) {
+      try {
+        watcher = fs.watch(a.folder, () => {
+          dirty = true;
+        });
+        watcher.on("error", () => {
+          dirty = true;
+        });
+      } catch {
+        dirty = true;
+      }
+    }
+  }
   if (data?.root) {
     project = data.root;
     output = undefined;
     delete data.root;
   }
   if (["backup", "export"].includes(op)) output = a.folder;
+  if (data?.state) dirty = true;
   if (data?.state) {
     const s = data.state,
       done = s.crew.filter((c) => c[2]).length;

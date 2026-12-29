@@ -198,6 +198,7 @@ class Project:
         self.paused = False
         self.db.executescript("""
         create table if not exists session(id text primary key,n text references employee,state text);
+        create table if not exists transfer(h text primary key,session text references session);
         create table if not exists capture(session text references session,h text,primary key(session,h));
         create table if not exists import_row(batch text,line integer,n text,status text,primary key(batch,line));
         create table if not exists template_version(id text primary key,sha text);
@@ -583,6 +584,8 @@ class Project:
         self.watch = Path(folder).resolve() if folder else None
         self.seen = {}
         self.pending = {}
+        self.first_session = {}
+        self.broken = set()
         if self.watch:
             need(
                 not self.watch.is_relative_to(self.root),
@@ -593,23 +596,43 @@ class Project:
     def scan(self, baseline=False):
         if not self.watch:
             return
-        for p in self.watch.iterdir():
+        files = set(self.watch.iterdir())
+        for missing in self.seen.keys() - files:
+            self.pending.pop(missing, None)
+            self.first_session.pop(missing, None)
+            self.broken.discard(missing)
+            self.seen.pop(missing)
+        for p in files:
             if (
                 p.is_symlink()
                 or p.suffix.lower() not in (".jpg", ".jpeg")
                 or p.name.lower().startswith(("thumb", "."))
             ):
                 continue
-            st = p.stat()
+            try:
+                st = p.stat()
+            except FileNotFoundError:
+                continue
             sig = (st.st_size, st.st_mtime_ns)
             if self.seen.get(p) != sig:
                 self.seen[p] = sig
                 if not baseline:
                     self.pending[p] = time.monotonic()
+                    self.first_session.setdefault(
+                        p, self.session if self.active else None
+                    )
+                    self.broken.discard(p)
             elif p in self.pending and time.monotonic() - self.pending[p] > 1:
                 try:
                     b = photo(p)
+                    need(b.startswith(b"\xff\xd8"), "Gunakan JPEG")
+                    current = p.stat()
+                    if (current.st_size, current.st_mtime_ns) != sig:
+                        continue
                 except (OSError, ValueError):
+                    if time.monotonic() - self.pending[p] > 8:
+                        self.broken.add(p)
+                        del self.pending[p]
                     continue
                 h = digest(b)
                 if not self.asset(h).exists():
@@ -617,6 +640,11 @@ class Project:
                 with self.db:
                     if not self.q("select 1 from asset where h=?", (h,)).fetchone():
                         self.q("insert or ignore into inbox(h) values(?)", (h,))
+                        self.q(
+                            "insert into transfer values(?,?) on conflict(h) do nothing",
+                            (h, self.first_session.get(p)),
+                        )
+                self.first_session.pop(p, None)
                 del self.pending[p]
 
     def backup(self, folder):
@@ -796,7 +824,15 @@ class Worker:
             result = p.select(a["n"], a["retake"])
         elif op == "edit":
             need(not p.active, "Selesaikan sesi")
-            p.approve(a["d"], replace=True)
+            d = a["d"]
+            validate(d)
+            old, _ = p.get(d[0])
+            need(
+                (old is None and not a.get("original"))
+                or (old and old[0] == a.get("original") == d[0]),
+                "NIK sudah ada atau berubah. Gunakan Sunting pada kru yang tepat.",
+            )
+            p.approve(d, replace=True)
         elif op == "manual":
             result = p.candidate(photo(Path(a["file"])))
         elif op == "preview":
@@ -815,7 +851,9 @@ class Worker:
             result = p.candidate(p.original(a["h"]))
         elif op == "scan":
             p.scan()
-            return dict(inbox=p.state()["inbox"], pending=len(p.pending))
+            return dict(
+                inbox=p.state()["inbox"], pending=len(p.pending), broken=len(p.broken)
+            )
         elif op == "connect":
             self.stop()
             p.monitor(None)

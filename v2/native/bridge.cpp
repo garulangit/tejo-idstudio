@@ -28,7 +28,7 @@ static void fail(string why){
  if(!cap.empty())emit("\"type\":\"failed\","+ids()+",\"error\":\""+why+"\"");
  cap.clear();lost=true;
 }
-static bool set(EdsPropertyID k,EdsUInt32 x){return !EdsSetPropertyData(camera,k,0,sizeof x,&x);}
+static bool writeProperty(EdsPropertyID k,EdsUInt32 x){return !EdsSetPropertyData(camera,k,0,sizeof x,&x);}
 static bool getProp(EdsPropertyID k,EdsUInt32& x){return !EdsGetPropertyData(camera,k,0,sizeof x,&x);}
 static EdsError EDSCALLBACK stateEvent(EdsStateEvent e,EdsUInt32, EdsVoid*){
  if(e==kEdsStateEvent_Shutdown)fail("DISCONNECTED");
@@ -89,7 +89,7 @@ static bool connectCamera(){
  !getProp(kEdsPropID_SaveTo,oldSave)||!getProp(kEdsPropID_Evf_OutputDevice,oldOutput)||!getProp(kEdsPropID_Evf_Mode,oldMode))return false;
  changed=true;
  EdsCapacity capacity{0x7fffffff,4096,1};
- return set(kEdsPropID_SaveTo,kEdsSaveTo_Host)&&!EdsSetCapacity(camera,capacity);
+ return writeProperty(kEdsPropID_SaveTo,kEdsSaveTo_Host)&&!EdsSetCapacity(camera,capacity);
 }
 static string id(JsonObject const& q,wchar_t const* key){
  auto s=winrt::to_string(q.GetNamedString(key));
@@ -105,8 +105,8 @@ static bool command(const string& line){
   ok=true;extra=camera?",\"devices\":[{\"id\":\"0\",\"model\":\"Canon EOS (USB)\"}]":",\"devices\":[]";
  }else if(op=="connect")ok=connectCamera();
  else if(op=="live.start"&&opened){
-  stream=req;ok=live=set(kEdsPropID_Evf_Mode,1)&&set(kEdsPropID_Evf_OutputDevice,oldOutput|kEdsEvfOutputDevice_PC);
- }else if(op=="live.stop"&&opened){live=false;ok=set(kEdsPropID_Evf_OutputDevice,oldOutput);}
+  stream=req;ok=live=writeProperty(kEdsPropID_Evf_Mode,1)&&writeProperty(kEdsPropID_Evf_OutputDevice,oldOutput|kEdsEvfOutputDevice_PC);
+ }else if(op=="live.stop"&&opened){live=false;ok=writeProperty(kEdsPropID_Evf_OutputDevice,oldOutput);}
  else if(op=="capture"&&live&&cap.empty()){
   session=id(q,L"sessionId");cap=id(q,L"captureId");deadline=GetTickCount64()+14000;
   ok=!EdsSendCommand(camera,kEdsCameraCommand_PressShutterButton,kEdsCameraCommand_ShutterButton_Completely);
@@ -146,7 +146,7 @@ int wmain(int argc,wchar_t** argv){
   }
  }catch(...){fail("INTERNAL");}
  if(!cap.empty())fail("CANCELLED");
- if(changed){set(kEdsPropID_Evf_OutputDevice,oldOutput);set(kEdsPropID_Evf_Mode,oldMode);set(kEdsPropID_SaveTo,oldSave);}
+ if(changed){writeProperty(kEdsPropID_Evf_OutputDevice,oldOutput);writeProperty(kEdsPropID_Evf_Mode,oldMode);writeProperty(kEdsPropID_SaveTo,oldSave);}
  if(opened)EdsCloseSession(camera);
  if(camera)EdsRelease(camera);
  EdsTerminateSDK();return 0;

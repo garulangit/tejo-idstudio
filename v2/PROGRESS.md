@@ -13,3 +13,5 @@ Run 52475212074 Windows FAIL WinError 32 lock.sqlite setelah percobaan koneksi k
 Run 52475502652 Linux PASS. Windows lolos tes, masuk electron-builder lalu FAIL. Tidak ada modul native Node di aplikasi. Nonaktifkan rebuild modul Node yang tak diperlukan, rangkum diagnostik build. Tes Linux tambahan termasuk penghentian proses sebelum dan sesudah commit PASS (15 total).
 
 Run 52475891194 Linux PASS. PyInstaller dan Electron selesai, pemeriksaan isi Windows FAIL. Wheel Windows PyMuPDF menyertakan mupdf-devel/lib/mupdfcpp64.lib dan libmuthreads.lib. Ambil modul dan biner runtime saja, kecualikan mupdf-devel dan pertahankan audit. Ekspor menampilkan jumlah pasti, progres, pembatalan dan validasi akhir. Tes struktur dengan PDF kosong PASS.
+
+89e2664 PASS run Windows dan Linux 52476309313, PR 52476319367. Pengunduhan ulang oleh proxy cloud ditolak, hash dari runner. Audit lanjut menemukan risiko mengubah data NIK lain lewat Sunting. NIK dikunci dan duplikat ditolak worker. Ditambahkan event folder, pemeriksaan transfer terlambat, indikator JPEG rusak, dan tes beban render. 18 tes Linux PASS, Angular Manual dan Live View sintetis PASS melalui Chromium. Lihat QA.md.

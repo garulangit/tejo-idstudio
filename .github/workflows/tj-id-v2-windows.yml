@@ -39,6 +39,12 @@ jobs:
           npm test
           python tools/simulate.py --out sample/Batch --count 600 --delay 0
           npm run soak
+      - if: runner.os == 'Linux' && github.event_name != 'pull_request'
+        name: Render 600 pasang sintetis dan periksa hash
+        run: |
+          set -o pipefail
+          python render_soak.py | tee metrics.txt
+          echo "::notice::$(tail -1 metrics.txt)"
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |

@@ -49,6 +49,8 @@ class Studio {
   running = false;
   watch = false;
   pending = 0;
+  broken = 0;
+  original = "";
   model = "";
   frame = "";
   edit: string[] = [];
@@ -90,6 +92,7 @@ class Studio {
         if (r) {
           this.s.inbox = r.inbox;
           this.pending = r.pending;
+          this.broken = r.broken;
         } else this.watch = false;
       }
       if (
@@ -220,7 +223,7 @@ class Studio {
     this.running = false;
   }
   async update() {
-    if (await this.call("edit", { d: this.edit })) {
+    if (await this.call("edit", { d: this.edit, original: this.original })) {
       this.edit = [];
       this.notice = "Kru tersimpan";
     }

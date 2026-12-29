@@ -215,3 +215,16 @@ input[type="range"] {
  .workspace p{font-size:13px}
  .status{padding:7px 0}
 }
+@media(max-height:820px){
+ .workspace section{padding:14px}
+ .workspace .designs img{height:28vh}
+ .workspace p{margin:6px 0}
+ .workspace button{padding:7px 10px}
+ .workspace .designs label{margin:0}
+}
+@media(max-height:680px){
+ .workspace section{padding:9px}
+ .workspace .designs img{height:23vh}
+ .workspace button{padding:5px 8px}
+ .workspace .designs input{margin:1px}
+}

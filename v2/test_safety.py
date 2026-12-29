@@ -165,3 +165,39 @@ os._exit(17)"""
                 stream=z.read("gabungan/duplex.pdf"), filetype="pdf"
             ) as doc:
                 self.assertEqual(len(doc), 2)
+
+    def test_edit_identity(self):
+        p = self.project()
+        w = Worker()
+        w.p = p
+        w.call("edit", {"d": D})
+        other = ["000002", *D[1:]]
+        w.call("edit", {"d": other})
+        with self.assertRaises(ValueError):
+            w.call("edit", {"d": other, "original": D[0]})
+        with self.assertRaises(ValueError):
+            w.call("edit", {"d": D})
+        changed = [*D]
+        changed[1] = "Sunting"
+        w.call("edit", {"d": changed, "original": D[0]})
+        self.assertEqual(p.get(D[0])[0], changed)
+
+    def test_late_eos(self):
+        p = self.project()
+        p.approve(D)
+        p.approve(["000002", *D[1:]])
+        p.select(D[0])
+        first = p.session
+        p.monitor(self.root)
+        file = self.root / "delayed.jpg"
+        file.write_bytes(b"partial")
+        p.scan()
+        p.finish()
+        p.select("000002")
+        file.write_bytes(P.read_bytes())
+        p.scan()
+        p.pending[file] -= 2
+        p.scan()
+        self.assertEqual(p.q("select session from transfer").fetchone(), (first,))
+        self.assertFalse(p.candidates)
+        self.assertIsNone(p.get("000002")[1])
