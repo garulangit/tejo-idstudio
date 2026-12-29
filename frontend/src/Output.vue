@@ -3,6 +3,11 @@ import { computed, ref, onMounted, onUnmounted } from "vue";
 import { useStudio, status, ready, type Row } from "./store";
 import { Archive, FileSpreadsheet, FolderOpen, ShieldCheck } from "@lucide/vue";
 const a = useStudio(),
+  proof = ref<Row>(),
+  dialog = ref<HTMLDialogElement>(),
+  loaded = ref(false),
+  day = ref(""),
+  fresh = ref(false),
   q = ref(""),
   formats = ref(["pdf", "jpg", "png"]),
   duplex = ref(false),
@@ -15,6 +20,8 @@ const a = useStudio(),
 const rows = computed<Row[]>(() =>
   a.s.people.filter(
     (r: Row) =>
+      (!day.value || r.photo_day === day.value) &&
+      (!fresh.value || !r.shipped) &&
       (r.name + " " + r.nik).toLowerCase().includes(q.value.toLowerCase()) &&
       (filter.value === "Semua" ||
         (filter.value === "Siap"
@@ -29,6 +36,34 @@ const ids = computed(() =>
     .filter((r) => ready(r) && (!sel.value.length || sel.value.includes(r.id)))
     .map((r) => r.id),
 );
+const versions = computed(() =>
+  Array.from(
+    new Set(
+      rows.value
+        .filter((r) => ids.value.includes(r.id))
+        .map((r) => r.board_version),
+    ),
+  ),
+);
+async function revise(r: Row) {
+  const res = await a.act("board_revision", { job: r.job });
+  if (res) {
+    loaded.value = false;
+    proof.value = { ...res, job: r.job, nik: r.nik, name: r.name };
+    dialog.value?.showModal();
+  }
+}
+async function saveBoard() {
+  if (
+    loaded.value &&
+    (await a.act(
+      "board_revision",
+      { job: proof.value?.job, token: proof.value?.token },
+      "Revisi Board masuk antrean.",
+    ))
+  )
+    dialog.value?.close();
+}
 async function pack() {
   const partial = ids.value.length !== a.s.people.length;
   if (
@@ -41,6 +76,9 @@ async function pack() {
         " kru (" +
         formats.value.join(", ") +
         ")?" +
+        (versions.value.length > 1
+          ? "\nPerhatian, versi Board bercampur."
+          : "") +
         (partial ? "\nPaket parsial. Kru lain tidak disertakan." : ""),
     )
   )
@@ -78,6 +116,37 @@ async function internal() {
         <button @click="internal"><FileSpreadsheet />Rekap internal</button>
       </div>
       <p>{{ recap }}</p>
+      <div class="row">
+        <label>Hari tiket WIB <input type="date" v-model="day" /></label
+        ><button @click="day = ''">Semua hari</button
+        ><label><input type="checkbox" v-model="fresh" /> Belum diekspor</label>
+      </div>
+      <p>
+        {{ a.s.people.length - ids.length }} dikecualikan · Versi template Board
+        {{ versions.join(", ") || "—" }}
+        {{
+          versions.length > 1 ? "· Campuran versi, periksa sebelum ekspor" : ""
+        }}
+      </p>
+      <dialog ref="dialog">
+        <template v-if="proof">
+          <h2>
+            {{ proof.nik }} · {{ proof.name }} · Board v{{ proof.version }}
+          </h2>
+          <img class="proof" :src="proof.image" @load="loaded = true" />
+          <p>Kartu tetap sama. Board baru disimpan sebagai versi terpisah.</p>
+          <div class="row">
+            <button @click="dialog?.close()">Batal</button>
+            <button
+              class="primary"
+              :disabled="a.busy || !loaded"
+              @click="saveBoard"
+            >
+              Setujui revisi Board
+            </button>
+          </div>
+        </template>
+      </dialog>
       <div class="row">
         <label v-for="f in ['pdf', 'jpg', 'png']"
           ><input type="checkbox" v-model="formats" :value="f" />
@@ -177,8 +246,7 @@ async function internal() {
               restore: "Pemulihan",
             } as Row
           )[t.kind]
-        }}</b
-        ><small
+        }}</b><small
           >{{
             new Date(t.created).toLocaleString("id-ID", {
               timeZone: "Asia/Jakarta",
@@ -235,7 +303,13 @@ async function internal() {
               />
             </td>
             <td>{{ r.nik }}</td>
-            <td>{{ r.name }}</td>
+            <td>
+              {{ r.name
+              }}<small v-if="r.approval"
+                >Sudah foto · {{ r.photo_day }} · v{{ r.board_version }}
+                {{ r.shipped ? "· Diekspor" : "" }}</small
+              >
+            </td>
             <td>
               {{
                 r.stale
@@ -244,6 +318,9 @@ async function internal() {
               }}<small>{{ r.error_code }}</small>
             </td>
             <td>
+              <button v-if="r.output === 'ready'" @click="revise(r)">
+                Revisi Board
+              </button>
               <button
                 v-if="r.job && !r.stale"
                 @click="a.act('retry', { id: r.job })"

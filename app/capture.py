@@ -96,7 +96,7 @@ class Camera:
 
     def conflict(self, sid):
         return self.one(
-            "select id from capture where observed_session=? and state='quarantine' and reason not like 'Ditinjau · %' limit 1",
+            "select id,original_rel is not null available from capture where observed_session=? and state='quarantine' and reason not like 'Ditinjau · %' limit 1",
             sid,
         )
 

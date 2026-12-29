@@ -571,3 +571,67 @@ td .row {
     padding: 35px 12px;
   }
 }
+.incoming {
+  flex-basis: 100%;
+  user-select: text;
+}
+.lookup {
+  width: 100%;
+  margin: 10px 0;
+}
+.person {
+  border-left: 3px solid var(--accent);
+  margin: 10px 0;
+  padding-left: 10px;
+}
+.person button,
+.studio button {
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.studio {
+  grid-template-columns: 1.05fr 1.55fr 1.6fr;
+}
+.studio .ticket b {
+  font-size: 18px;
+}
+.studio .ticket h2 {
+  margin: 6px 0;
+}
+.designs {
+  display: grid;
+  grid-template-columns: 0.85fr 1.5fr;
+  gap: 8px;
+  align-items: center;
+}
+.designs img {
+  width: 100%;
+  max-height: 29vh;
+  object-fit: contain;
+  cursor: zoom-in;
+}
+.designs small {
+  text-align: center;
+}
+summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--cta);
+  padding: 8px 0;
+}
+.dark summary {
+  color: var(--accent);
+}
+.commit {
+  width: 100%;
+  min-height: 44px;
+}
+@media (max-width: 1150px) {
+  .studio {
+    grid-template-columns: 1fr 1.25fr 1.45fr;
+    gap: 8px;
+  }
+  .studio section {
+    padding: 10px;
+  }
+}

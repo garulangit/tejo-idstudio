@@ -36,6 +36,15 @@ const menu = {
   Produksi: Printer,
   Pengaturan: Settings,
 };
+function openProject() {
+  if (
+    !a.health.problem ||
+    confirm(
+      "Lokasi sebelumnya bermasalah. Buka atau buat kegiatan di folder yang ditampilkan?",
+    )
+  )
+    a.act("open", { name: name.value, demo: demo.value, create: true });
+}
 async function preview() {
   sample.value = await a.act("sample");
 }
@@ -69,8 +78,9 @@ onMounted(() => {
         </div>
         <Bus />
       </div>
-      <form @submit.prevent="a.act('open', { name, demo })">
+      <form @submit.prevent="openProject">
         <h2>Buka kegiatan</h2>
+        <p role="alert" v-if="a.health.problem">{{ a.health.problem }}</p>
         <p>Pilih mode dan nama kegiatan. Semua data tersimpan di laptop ini.</p>
         <div class="row">
           <button
@@ -148,11 +158,43 @@ onMounted(() => {
           a.s.demo ? "Simulasi" : "Produksi"
         }}</span><small>{{ a.s.day }} · WIB</small>
       </header>
+      <section v-if="a.s.boardEdition === '1.0'" class="row">
+        <div class="grow">
+          <b>Board 1.1 tersedia</b
+          ><small
+            >Hasil lama tetap utuh. Kalibrasi Board kembali ke master
+            revisi.</small
+          >
+        </div>
+        <button
+          :disabled="!!a.s.session.id"
+          @click="a.act('upgrade_board', { version: a.s.templateVersion })"
+        >
+          Terapkan untuk pekerjaan baru
+        </button>
+      </section>
       <CameraPanel v-if="a.page === 'Studio' || a.page === 'Galeri'" />
       <TemplatePanel v-if="a.page === 'Template'" />
       <People v-if="['Dashboard', 'Presensi', 'Karyawan'].includes(a.page)" />
       <section v-if="a.page === 'Pengaturan'">
-        <h2>Diagnostik lokal</h2>
+        <h2>Diagnostik lokal · Desktop 1.1</h2>
+        <button
+          @click="
+            a.act(
+              'forget',
+              {},
+              'Tutup aplikasi lalu buka kembali untuk memilih kegiatan lain.',
+            )
+          "
+        >
+          Pilih kegiatan lain saat buka ulang
+        </button>
+        <p>
+          Board aktif {{ a.s.boardEdition }} · Template v{{
+            a.s.templateVersion
+          }}
+        </p>
+        <small>SHA-256 master Board 1.1 · {{ a.info.board }}</small>
         <p>
           {{ a.info.templates }} master terverifikasi ·
           {{ (a.info.free / 1e9).toFixed(1) }} GB tersedia

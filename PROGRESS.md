@@ -66,3 +66,6 @@ Basis work 77c44b7 bersih. Baseline 32 pytest, 2 Vitest. Audit docs/Board-v11.md
 
 ### v1.1 03–05 Desktop, antrean dan draft lintas hari
 Hub mengingat kegiatan, draf SQLite, validasi pratinjau aktif dan karantina. Lint lulus. Tes restart, konflik, idempotensi, hari WIB dan drive hilang lulus. Regresi penuh berjalan.
+
+### v1.1 04–06 Studio cepat dan ekspor versi
+Uji UI awal gagal saat klik simulasi bersamaan penulisan Hadir. Tombol ditahan ketika sibuk, tes memeriksa NIK antrean sebelum jepretan kedua. Build frontend dan self-test sumber lulus. Uji multihari proses baru 120/480 lulus.

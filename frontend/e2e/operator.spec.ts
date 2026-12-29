@@ -12,6 +12,7 @@ const venv = join(
     : ".venv/bin/python",
 );
 test("Alur operator lokal, pemulihan dan tema", async ({ page }, testInfo) => {
+  test.setTimeout(300000); // Alur lengkap, dua persetujuan dan empat ukuran viewport.
   const data = realpathSync.native(mkdtempSync(join(tmpdir(), "tj-e2e-")));
   const child = spawn(
     existsSync(venv) ? venv : "python",
@@ -78,8 +79,10 @@ test("Alur operator lokal, pemulihan dan tema", async ({ page }, testInfo) => {
     await button("Foto 1").click();
     await expect(page.locator(".stage img")).toBeVisible();
     await shot("03-studio");
-    await button("Tinjau desain").click();
+    await expect(page.locator(".designs img")).toHaveCount(2);
+    await page.getByText("Koreksi crop", { exact: true }).click();
     await button("Perbarui pratinjau").click();
+    await expect(button("Simpan & Lanjut")).toBeEnabled();
     await button("Konfirmasi identitas").click();
     await expect(page.getByRole("dialog").getByText(/000023/)).toBeVisible();
     await expect(page.locator(".proofs img")).toHaveCount(3);
@@ -115,6 +118,47 @@ test("Alur operator lokal, pemulihan dan tema", async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1093, height: 614 });
     await page.evaluate(() => (document.body.style.zoom = "1.25"));
     await shot("06-zoom");
+    await page.evaluate(() => (document.body.style.zoom = "1"));
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await button("Studio").click();
+    const quick = page.locator(".lookup");
+    await quick.fill("000024");
+    await button("Hadir & Mulai").click();
+    await expect(page.locator(".ticket")).toContainText("000024");
+    await button("Simulasi jepret").click();
+    const save = button("Simpan & Lanjut");
+    await expect(save).toBeEnabled();
+    await button("Foto 1").click();
+    await quick.fill("000025");
+    await quick.press("Enter");
+    await expect(quick).toHaveValue("");
+    await expect(page.getByRole("alert")).toContainText("000025");
+    await expect(page.locator(".ticket")).toContainText("000024");
+    await expect(page.locator(".person").first()).toContainText("000025");
+    await button("Simulasi jepret").click();
+    await expect(button("Foto 2")).toBeVisible();
+    await expect(button("Foto 1")).toHaveClass(/primary/);
+    await expect(save).toBeEnabled();
+    await expect(page.locator(".designs img")).toHaveCount(2);
+    for (const [width, height, scale] of [
+      [1366, 768, 1],
+      [1920, 1080, 1],
+      [1920, 1080, 1.25],
+      [1366, 768, 1.25],
+    ]) {
+      await page.setViewportSize({
+        width: Math.floor(width / scale),
+        height: Math.floor(height / scale),
+      });
+      await shot("Studio-" + width + "-" + scale);
+    }
+    await save.dblclick();
+    await expect(page.getByText(/000024.*tersimpan/)).toBeVisible();
+    await expect(page.locator(".ticket")).toHaveCount(0);
+    await expect(page.locator(".stage img")).toHaveCount(0);
+    await button("Panggil berikutnya").click();
+    await expect(page.locator(".ticket")).toContainText("000025");
+    await expect(page.locator(".strip img")).toHaveCount(0);
     expect(errors).toEqual([]);
   } catch (err) {
     const detail = String(err)

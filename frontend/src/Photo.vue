@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import { useStudio } from "./store";
+const emit = defineEmits<{ loaded: [id: string] }>();
 const a = useStudio(),
   src = ref(""),
   props = defineProps<{ id: string }>();
@@ -18,4 +19,12 @@ watch(
   { immediate: true },
 );
 </script>
-<template><img v-if="src" :src="src" alt="Kandidat foto" /></template>
+<template>
+  <img
+    v-if="src"
+    loading="lazy"
+    @load="emit('loaded', props.id)"
+    :src="src"
+    alt="Kandidat foto"
+  />
+</template>

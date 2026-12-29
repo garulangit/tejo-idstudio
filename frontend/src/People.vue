@@ -108,6 +108,24 @@ async function bulk() {
   )
     sel.value = [];
 }
+const today = computed(
+  () =>
+    people.value.filter((p) => p.aid).length +
+    " hadir · " +
+    people.value.filter((p) => p.photo_day === a.s.day).length +
+    " foto tersimpan · " +
+    people.value.filter((p) => p.state === "waiting").length +
+    " menunggu",
+);
+async function finish() {
+  if (
+    confirm(
+      today.value + "\nJadwalkan backup? Antrean dan sesi tetap tersimpan.",
+    ) &&
+    (await a.act("schedule", { kind: "backup" }))
+  )
+    a.page = "Pengaturan";
+}
 async function start(p: Row) {
   if (
     confirm(
@@ -119,6 +137,27 @@ async function start(p: Row) {
 }
 </script>
 <template>
+  <section v-if="a.page === 'Dashboard'">
+    <div class="row">
+      <h2>Hari ini · {{ a.s.day }} WIB</h2>
+      <div class="grow"></div>
+      <button @click="finish">Selesai hari ini</button>
+    </div>
+    <p>{{ today }} · {{ a.s.previous.length }} tertunda dari hari sebelumnya</p>
+    <h3>Total kegiatan · {{ people.length }} kru</h3>
+    <p>
+      {{ people.filter((p) => !p.approval).length }} belum foto ·
+      {{ people.filter((p) => p.approval).length }} foto tersimpan ·
+      {{ people.filter(ready).length }} siap cetak ·
+      {{ people.filter((p) => p.stale || p.state === "review").length }} perlu
+      ditinjau ·
+      {{
+        people.filter((p) => ["queued", "working"].includes(p.output)).length
+      }}
+      render tertunda ·
+      {{ people.filter((p) => p.output === "failed").length }} gagal
+    </p>
+  </section>
   <div v-if="a.page === 'Dashboard'" class="stats">
     <button
       v-for="(icon, i) in icons"
@@ -199,8 +238,9 @@ async function start(p: Row) {
             </td>
             <td>{{ p.queue_no || "—" }}</td>
             <td>
-              <button class="link" @click="edit(p)">{{ p.name }}</button
-              ><small>{{ p.nik }} · {{ p.operator }}</small>
+              <button class="link" @click="edit(p)">{{ p.name }}</button><small
+                >{{ p.nik }} · {{ p.operator }}</small
+              >
             </td>
             <td>{{ p.position }}</td>
             <td>{{ wib(p.arrived_utc) }}</td>

@@ -2,6 +2,7 @@
 import { computed, ref, watch, onMounted, onUnmounted } from "vue";
 import { Camera, Upload, FolderCheck } from "@lucide/vue";
 import { useStudio, type Row, file64, wib } from "./store";
+import Queue from "./Queue.vue";
 import Review from "./Review.vue";
 import Photo from "./Photo.vue";
 const a = useStudio(),
@@ -29,10 +30,42 @@ watch(
   },
   { immediate: true },
 );
+const pinned = ref(false),
+  shown = ref(""),
+  copied = ref(false);
+function select(id: string) {
+  picked.value = id;
+  pinned.value = true;
+}
 watch(
-  () => s.value.id,
-  () => (picked.value = ""),
+  () => [s.value.id, a.s.shots.at(-1)?.id],
+  (_, old) => {
+    const last = a.s.shots.at(-1)?.id || "";
+    if (!old || old[0] !== s.value.id) {
+      pinned.value = !!a.s.draft.pinned;
+      picked.value =
+        pinned.value && shots.value.some((x) => x.id === a.s.draft.capture_id)
+          ? a.s.draft.capture_id
+          : last;
+    } else if (!pinned.value) picked.value = last;
+  },
+  { immediate: true },
 );
+watch(picked, () => (shown.value = ""));
+async function copyPath() {
+  try {
+    await navigator.clipboard.writeText(a.info.incoming);
+    copied.value = true;
+  } catch {
+    prompt("Salin lokasi Incoming", a.info.incoming);
+  }
+}
+function keep() {
+  const nik = prompt(
+    "Biarkan foto ini di karantina? Ketik NIK kru aktif setelah memeriksa galeri.",
+  );
+  if (nik) a.act("acknowledge", { sid: s.value.id, id: a.s.conflict.id, nik });
+}
 async function manual(e: Event) {
   const el = e.target as HTMLInputElement,
     sid = s.value.id;
@@ -70,16 +103,18 @@ function key(e: KeyboardEvent) {
   if (
     a.page !== "Studio" ||
     !shots.value.length ||
+    document.querySelector("dialog[open]") ||
     (e.target as Element).matches("input,textarea,select")
   )
     return;
   const i = shots.value.findIndex((r) => r.id === picked.value);
   if (["ArrowRight", "ArrowLeft"].includes(e.key))
-    picked.value =
+    select(
       shots.value[
         (i + shots.value.length + (e.key === "ArrowRight" ? 1 : -1)) %
           shots.value.length
-      ].id;
+      ].id,
+    );
 }
 onMounted(() => window.addEventListener("keydown", key));
 onUnmounted(() => window.removeEventListener("keydown", key));
@@ -91,35 +126,40 @@ onUnmounted(() => window.removeEventListener("keydown", key));
       >JPEG terakhir {{ wib(a.s.last) }} · {{ a.s.pending }} transfer
       tertunda</small
     >
+    <small>{{ a.s.quarantine }} karantina</small>
     <div class="grow"></div>
+    <button @click="a.act('folder', { incoming: true })">Buka folder</button>
+    <button @click="copyPath">
+      {{ copied ? "Tersalin" : "Salin lokasi" }}
+    </button>
+    <button
+      v-if="!s.id"
+      @click="a.act('transfer_test', { start: !a.s.testing })"
+    >
+      {{ a.s.testing ? "Akhiri uji" : "Uji transfer" }}
+    </button>
     <button @click="a.page = a.page === 'Studio' ? 'Galeri' : 'Studio'">
       {{ a.page === "Studio" ? "Buka galeri" : "Ke studio" }}
     </button>
+    <small class="incoming">Incoming · {{ a.info.incoming }}</small>
+    <p v-if="a.s.testing">
+      {{
+        a.s.tested
+          ? "JPEG terbaca dan dipisahkan di karantina. Akhiri uji sebelum mulai."
+          : "Arahkan EOS Utility ke folder di atas tanpa subfolder. Jepret satu JPEG uji dan tunggu."
+      }}
+    </p>
   </section>
   <template v-if="a.page === 'Studio'">
     <div class="studio">
-      <section>
-        <h3>Antrean</h3>
-        <div v-if="s.id" class="ticket">
-          <b>#{{ s.queue_no }}</b>
-          <h3>{{ s.name }}</h3>
-          {{ s.nik }} · {{ s.operator }}<br />{{ s.position }}
-        </div>
-        <p
-          v-for="p in a.s.people
-            .filter((p: Row) =>
-              ['called', 'waiting', 'retake'].includes(p.state),
-            )
-            .slice(0, 5)"
-        >
-          #{{ p.queue_no }} · {{ p.name }}<small>{{ p.nik }}</small>
-        </p>
-        <button @click="a.page = 'Presensi'">Ke presensi</button>
-      </section>
+      <Queue />
       <section v-if="!s.id" style="grid-column: 2/-1" class="empty">
         <Camera />
         <h2>Studio siap digunakan</h2>
-        <p>Panggil kru di Presensi, cocokkan NIK, lalu pilih Mulai foto.</p>
+        <p>
+          Cari nama atau NIK di kiri. Cocokkan identitas, lalu pilih Hadir &amp;
+          Mulai.
+        </p>
       </section>
       <template v-else>
         <section>
@@ -128,12 +168,17 @@ onUnmounted(() => window.removeEventListener("keydown", key));
             <span class="tag">{{ shots.length }} kandidat</span>
           </div>
           <div class="stage">
-            <Photo v-if="picked" :id="picked" />
+            <Photo
+              v-if="picked"
+              :key="picked"
+              :id="picked"
+              @loaded="shown = $event"
+            />
             <p v-else>
               {{
                 shots.length
                   ? "Pilih thumbnail di bawah"
-                  : "Menunggu JPEG · Periksa folder EOS Utility"
+                  : "Tunggu dua detik, lalu jepret melalui kamera atau EOS Utility."
               }}
             </p>
           </div>
@@ -146,13 +191,17 @@ onUnmounted(() => window.removeEventListener("keydown", key));
               :key="r.id"
               :aria-label="'Foto ' + (i + 1)"
               :class="{ primary: picked === r.id }"
-              @click="picked = r.id"
+              @click="select(r.id)"
             >
               <Photo :id="r.id" />
             </button>
           </div>
           <div class="row" v-if="s.state === 'active'">
-            <button v-if="a.s.demo" @click="a.act('manual', { sid: s.id })">
+            <button
+              v-if="a.s.demo"
+              :disabled="a.busy"
+              @click="a.act('manual', { sid: s.id })"
+            >
               <Camera />Simulasi jepret
             </button>
             <input
@@ -162,7 +211,11 @@ onUnmounted(() => window.removeEventListener("keydown", key));
               accept="image/jpeg"
               hidden
               @change="manual"
-            /><button @click="upload?.click()"><Upload />Impor JPEG</button>
+            />
+            <details>
+              <summary>Pemulihan</summary>
+              <button @click="upload?.click()"><Upload />Impor JPEG</button>
+            </details>
           </div>
         </section>
         <section>
@@ -174,20 +227,39 @@ onUnmounted(() => window.removeEventListener("keydown", key));
           <p v-if="s.state === 'draining'">
             Menunggu folder tenang. Jangan memotret dulu.
           </p>
-          <p>
-            Pastikan setiap foto berasal dari kru ini. Kamera tidak terdeteksi
-            langsung.
-          </p>
+          <template v-if="s.state === 'interrupted'">
+            <button @click="change('resume')">Lanjutkan sesi</button>
+            <button v-if="picked" @click="change('recover')">
+              Pindahkan ke tinjauan
+            </button>
+          </template>
           <button
-            v-if="s.state === 'active'"
-            class="primary"
-            :disabled="!picked"
-            @click="change('drain')"
+            v-if="s.state === 'review' || s.state === 'draining'"
+            @click="change('resume')"
           >
-            Tinjau desain
+            Lanjutkan pemotretan
           </button>
-          <button v-else @click="change('resume')">Lanjutkan pemotretan</button>
-          <Review v-if="s.state === 'review' && picked" :id="picked" />
+          <p v-if="a.s.pending">Menunggu JPEG selesai ditransfer…</p>
+          <template v-if="a.s.conflict.id"
+            ><p>
+              Periksa foto ambigu di Galeri. Tautkan atau biarkan di karantina.
+            </p>
+            <Photo :id="a.s.conflict.id" v-if="a.s.conflict.available" /><button
+              @click="keep"
+            >
+              Tetap di karantina
+            </button></template
+          >
+          <Review
+            v-if="picked && ['active', 'review'].includes(s.state)"
+            :key="s.id"
+            :id="picked"
+            :pinned="pinned"
+            :visible="shown === picked"
+          />
+          <p v-else-if="!picked">
+            Kartu dan Board muncul otomatis setelah JPEG diterima.
+          </p>
           <button style="margin-top: 12px" @click="change('cancel')">
             Batalkan sesi
           </button>
