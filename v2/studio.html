@@ -19,14 +19,32 @@
       <span class="tag" [class.practice]="s.sim">{{
         s.sim ? "Latihan · tanpa ekspor" : "Produksi"
       }}</span>
-      <span class="grow"></span><tj-icon name="camera" /><span
-        >{{ u.model || (s.sim ? "Simulator" : "EOS R50") }} ·
-        {{ u.cameraStatus }}</span
-      >
+      <span class="grow"></span
+      ><span class="signal" [class.on]="u.model && u.frame"></span
+      ><span class="connection"
+        >{{ u.model || (s.sim ? "Simulator" : "Kamera Live") }} ·
+        {{ u.cameraStatus }}
+        @if (
+          u.model &&
+          u.settings &&
+          u.settings.battery >= 0 &&
+          u.settings.battery <= 100
+        ) {
+          · Baterai {{ u.settings.battery }}%
+        }
+      </span>
     } @else {
       <span class="muted">Versi 2.1.0</span><span class="grow"></span
       ><tj-icon name="folder" /> Penyimpanan lokal
     }
+    <button
+      class="themeButton"
+      [attr.aria-label]="u.light ? 'Gunakan tema gelap' : 'Gunakan tema terang'"
+      [title]="u.light ? 'Tema gelap' : 'Tema terang'"
+      (click)="u.theme(!u.light)"
+    >
+      <tj-icon [name]="u.light ? 'moon' : 'sun'" />
+    </button>
   </header>
   <nav aria-label="Tahapan kerja">
     <button
@@ -168,7 +186,7 @@
                     {{
                       u.sim
                         ? "Gunakan simulator tanpa ekspor percetakan."
-                        : "Gunakan kamera R50, foto manual, atau Photo Merge."
+                        : "Gunakan Kamera Live, foto manual, atau Photo Merge."
                     }}
                   </p>
                   <button class="primary" [disabled]="u.busy || !u.name.trim()">
@@ -261,7 +279,7 @@
         } @else if (u.mode === "Photo Merge") {
           <tj-batch />
         } @else {
-          @if (u.mode === "Kamera R50") {
+          @if (u.mode === "Kamera Live") {
             <tj-camera />
           } @else {
             <div class="hint">
@@ -295,8 +313,51 @@
         <tj-export />
       }
       @case ("Pengaturan") {
-        <div class="scroll stack">
+        <div class="scroll stack preferences">
+          <section class="inline appearance">
+            <h2>Tampilan</h2>
+            <span class="grow"></span>
+            <div class="switch">
+              <button [attr.aria-pressed]="!u.light" (click)="u.theme(false)">
+                <tj-icon name="moon" />Gelap</button
+              ><button [attr.aria-pressed]="u.light" (click)="u.theme(true)">
+                <tj-icon name="sun" />Terang
+              </button>
+            </div>
+          </section>
           <tj-camera />
+          <section>
+            <h2>Canon EDSDK</h2>
+            <p>
+              {{
+                u.info.edsdk
+                  ? "Runtime x64 " + u.info.sdkVersion + " terverifikasi."
+                  : u.info.sdkVersion === "invalid"
+                    ? "Runtime tidak valid. Impor ulang paket asli."
+                    : "Belum terpasang. USB Windows tetap tersedia."
+              }}
+            </p>
+            <p>
+              Pilih ZIP Windows 13.20.10 dari portal resmi Canon. Hanya dua DLL
+              x64 dengan checksum yang sesuai disimpan lokal.
+            </p>
+            <div class="inline">
+              <button
+                class="primary"
+                [disabled]="!u.info.canon || u.busy"
+                (click)="u.importSdk()"
+              >
+                <tj-icon name="folder" />Impor paket Canon SDK
+              </button>
+              @if (u.info.canon) {
+                <button (click)="u.call('runtimeFolder')">
+                  Buka folder runtime Canon
+                </button>
+              } @else {
+                <span class="muted">Perlu paket Windows lengkap.</span>
+              }
+            </div>
+          </section>
           <section>
             <h2>Perangkat dan cetak</h2>
             <p>
@@ -307,17 +368,14 @@
                   : "belum tersedia. Pasang versi reguler berlisensi, buka ulang aplikasi dan coba render lagi."
               }}
             </p>
+            <label class="check"
+              ><input type="checkbox" [(ngModel)]="u.auto" />Sambungkan Kamera
+              Live saat memilih kru baru</label
+            >
             <p>
-              EDSDK opsional ·
-              {{ u.info.edsdk ? "File runtime tersedia" : "Belum terpasang" }}.
-              Salin EDSDK.dll dan EdsImage.dll resmi dari paket x64 yang sama ke
-              folder runtime lalu buka ulang aplikasi.
+              Jika sambungan terputus saat Live View, aplikasi mencoba jalur
+              yang sama hingga tiga kali. Jepretan tidak diulang otomatis.
             </p>
-            @if (u.info.canon) {
-              <button (click)="u.call('runtimeFolder')">
-                Buka folder runtime Canon
-              </button>
-            }
           </section>
           @if (u.s?.sim) {
             <section>
@@ -363,9 +421,9 @@
           <h3>Pemotretan</h3>
           <p>
             Di Foto, tutup EOS Utility dan uji Live View sebelum memilih NIK.
-            Untuk memotret, pilih kru dan sambungkan kamera. Di Foto Manual,
-            pilih berkas atau pantau folder khusus EOS Utility. Periksa
-            identitas sebelum menyimpan.
+            Pilih kru untuk menyambungkan kamera otomatis. Di Foto Manual, pilih
+            berkas atau pantau folder khusus EOS Utility. Periksa identitas
+            sebelum menyimpan.
           </p>
           <p>
             Enter memilih hasil tunggal. Saat bidang foto terfokus, tekan Spasi
@@ -402,6 +460,26 @@
       }
     }
   </main>
+  <dialog id="confirm" aria-labelledby="dlgTitle" aria-describedby="dlgMessage">
+    <h2 id="dlgTitle">Konfirmasi</h2>
+    <p id="dlgMessage">{{ u.question }}</p>
+    <form class="inline" method="dialog">
+      <button
+        type="button"
+        autofocus
+        (click)="$any($event.target).closest('dialog').close()"
+      >
+        Kembali
+      </button>
+      <button
+        type="button"
+        class="primary"
+        (click)="$any($event.target).closest('dialog').close('ok')"
+      >
+        Lanjutkan
+      </button>
+    </form>
+  </dialog>
   <footer>
     <span role="status">{{
       u.busy

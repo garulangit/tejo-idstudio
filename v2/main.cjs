@@ -65,12 +65,13 @@ async function run(event, op, args = {}) {
       recent: recent && { ...recent.summary, location: recent.root },
     };
   if (op === "importSdk") {
-    const {filePaths} = await dialog.showOpenDialog(win,{
-      title:"Impor paket Canon EDSDK resmi Windows",
-      properties:["openFile"],filters:[{name:"Paket SDK (.zip)",extensions:["zip"]}]
+    const { filePaths } = await dialog.showOpenDialog(win, {
+      title: "Impor paket Canon EDSDK resmi Windows",
+      properties: ["openFile"],
+      filters: [{ name: "Paket SDK (.zip)", extensions: ["zip"] }],
     });
-    if(!filePaths[0])return;
-    return rpc("importSdk",{file:filePaths[0]});
+    if (!filePaths[0]) return;
+    return rpc("importSdk", { file: filePaths[0] });
   }
   if (op === "runtimeFolder") {
     const base = app.isPackaged
@@ -256,10 +257,11 @@ app
     win = new BrowserWindow({
       width: 1366,
       height: 768,
-      minWidth: 980,
+      backgroundColor: "#090909",
+      minWidth: 874,
       minHeight: 500,
       icon: path.join(__dirname, "brand", "tejo.ico"),
-      show: !smoke,
+      show: false,
       autoHideMenuBar: true,
       webPreferences: {
         sandbox: true,
@@ -283,6 +285,7 @@ app
     win.webContents.on("console-message", (_, d) => {
       if (smoke) console.log(d.message);
     });
+    if (!smoke) win.once("ready-to-show", () => win.show());
     await win.loadFile("index.html");
     if (smoke) {
       for (let i = 0; i < 100; i++) {
@@ -303,6 +306,28 @@ app
         ))
       )
         throw Error("Navigasi atau identitas tidak termuat");
+      const scale = Number(
+        app.commandLine.getSwitchValue("force-device-scale-factor") || "0",
+      );
+      const screen = await win.webContents.executeJavaScript(`(()=>{
+        const root=document.documentElement;
+        const bg=()=>getComputedStyle(document.body).backgroundColor;
+        const dark=bg();
+        document.querySelector(".themeButton").click();
+        const light=bg();
+        document.querySelector(".themeButton").click();
+        return {dark,light,scale:devicePixelRatio,width:innerWidth,scroll:root.scrollWidth,
+          api:["importSdk","detect","adjust"].every(op=>typeof window.tj[op]==="function")};
+      })()`);
+      if (
+        !screen.api ||
+        screen.dark !== "rgb(9, 9, 9)" ||
+        screen.light !== "rgb(245, 246, 247)" ||
+        screen.width !== screen.scroll ||
+        (scale && Math.abs(screen.scale - scale) > 0.02)
+      )
+        throw Error("Tampilan paket " + JSON.stringify(screen));
+      console.log("PASS tema dan skala", screen.scale);
       const temp = app.getPath("userData"),
         { root } = await rpc("create", {
           folder: temp,

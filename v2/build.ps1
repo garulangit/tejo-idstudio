@@ -44,6 +44,13 @@ $p=Start-Process -FilePath "$tmp/Tejo Card Studio.exe" -ArgumentList '--smoke' -
 if(!$p.WaitForExit(120000)){$p.Kill();throw 'Timeout desktop'}
 Get-Content "$tmp/out.log","$tmp/err.log"
 if($p.ExitCode -ne 0){throw "Smoke gagal $($p.ExitCode)"}
+foreach($scale in @("1","1.25","1.5")) {
+  $test=Start-Process -FilePath $exe.FullName -ArgumentList @("--smoke","--force-device-scale-factor=$scale") -PassThru -RedirectStandardOutput "$tmp/out-$scale.log" -RedirectStandardError "$tmp/err-$scale.log"
+  if(!$test.WaitForExit(120000)){$test.Kill();throw "Timeout skala $scale"}
+  Get-Content "$tmp/out-$scale.log","$tmp/err-$scale.log"
+  if($test.ExitCode -ne 0){throw "Smoke skala gagal $scale"}
+}
+Write-Host "::notice::PASS Electron Windows tema gelap/terang dan faktor skala 1, 1.25, 1.5"
 $hash=(Get-FileHash $zip).Hash
 $impact=Test-Path "$env:WINDIR/Fonts/impact.ttf"
 if($env:GITHUB_ACTIONS){Write-Host "::notice::Portable SHA256 $hash Impact=$impact"}

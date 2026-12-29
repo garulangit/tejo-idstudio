@@ -39,13 +39,148 @@ export const utilities = [
 @Injectable({ providedIn: "root" })
 export class Session {
   info: any = {};
+  light = document.documentElement.dataset["theme"] === "light";
+  theme(light: boolean) {
+    this.light = light;
+    const name = light ? "light" : "dark";
+    document.documentElement.dataset["theme"] = name;
+    try {
+      localStorage.setItem("tejo-theme", name);
+    } catch {
+      this.err = "Tema hanya berlaku selama sesi ini.";
+    }
+  }
+  zoomTitle = "";
+  zoomPhoto = "";
+  zoom(title: string, photo: string) {
+    const dialog = document.querySelector<HTMLDialogElement>("#zoom")!;
+    if (dialog.open || this.busy) return;
+    this.zoomTitle = title;
+    this.zoomPhoto = photo;
+    dialog.showModal();
+    dialog.addEventListener(
+      "close",
+      () => {
+        this.zoomPhoto = "";
+        this.focus("stage");
+      },
+      { once: true },
+    );
+  }
+  question = "";
+  ask(question: string) {
+    const dialog = document.querySelector<HTMLDialogElement>("#confirm")!;
+    if (dialog.open) return Promise.resolve(false);
+    this.question = question;
+    dialog.returnValue = "";
+    dialog.showModal();
+    return new Promise<boolean>((resolve) =>
+      dialog.addEventListener(
+        "close",
+        () => {
+          this.question = "";
+          resolve(dialog.returnValue === "ok");
+        },
+        { once: true },
+      ),
+    );
+  }
+  auto = true;
+  autoBackend = true;
+  device = "";
+  detection = "";
+  settings?: {
+    model: string;
+    iso: number;
+    options: { code: number; label: string }[];
+    battery: number;
+  };
+  retryAt = 0;
+  attempts = 0;
+  nextDetect = 0;
+  selectBackend(backend: string) {
+    this.autoBackend = backend === "auto";
+    this.backend = this.autoBackend
+      ? this.info.edsdk
+        ? "edsdk"
+        : "usb"
+      : backend;
+    this.checked = undefined;
+    this.device = this.detection = "";
+    this.nextDetect = 0;
+    this.retryAt = 0;
+  }
+  async importSdk() {
+    const r = await this.call("importSdk");
+    if (!r) return;
+    this.info = { ...this.info, ...r };
+    this.selectBackend("auto");
+    this.notice =
+      "Canon EDSDK " + r.sdkVersion + " terverifikasi dan siap digunakan.";
+  }
+  async adjust(action: string, value?: number) {
+    if (this.busy || !this.model || this.backend !== "edsdk") return;
+    this.cameraBusy = action === "focus" ? "Memfokuskan…" : "Mengatur ISO…";
+    const r = await this.call("adjust", { action, value });
+    this.cameraBusy = "";
+    if (r) {
+      this.settings = r;
+      this.focus("stage");
+    } else {
+      await this.call("stop", {}, true);
+      this.frame = this.model = "";
+      this.showLive = false;
+    }
+  }
+  get scanning() {
+    return (
+      this.info.canon &&
+      !this.active &&
+      !this.watch &&
+      !this.model &&
+      (this.tab === "Pengaturan" ||
+        (this.tab === "Foto" &&
+          this.mode === "Kamera Live" &&
+          this.s &&
+          !this.s.sim))
+    );
+  }
+  async detect() {
+    if (!this.scanning || this.timer || this.busy || this.running) return;
+    this.timer = true;
+    this.nextDetect = Date.now() + 12000;
+    const selected = this.autoBackend ? "auto" : this.backend;
+    try {
+      const r = await this.call("detect", { backend: selected }, true);
+      if (
+        !this.scanning ||
+        selected !== (this.autoBackend ? "auto" : this.backend)
+      )
+        return;
+      this.device = r?.model || "";
+      this.detection = r?.error || "";
+      if (this.device && this.autoBackend) this.backend = r.backend;
+    } finally {
+      this.timer = false;
+    }
+  }
+  scheduleReconnect() {
+    if (
+      !this.s?.sim &&
+      this.active &&
+      this.attempts < 3 &&
+      /\[(DISCONNECTED|BUSY|NO_DEVICE|EVF_TIMEOUT)\]/.test(this.err)
+    ) {
+      this.retryAt = Date.now() + 2000 * ++this.attempts;
+    }
+  }
   s?: State;
   location = "";
   active?: string[];
   pv?: Preview;
   rows: any[] = [];
   tab = "Proyek";
-  mode = "Kamera R50";
+  mode = "Kamera Live";
   backend = "usb";
   autofocus = true;
   checked?: { model: string; frame: string; battery: number };
@@ -75,13 +210,14 @@ export class Session {
   }
   get cameraStatus() {
     if (this.cameraBusy) return this.cameraBusy;
+    if (this.retryAt) return "Mencoba ulang " + this.attempts + "/3…";
     if (this.busyOp === "finish") return "Menyimpan…";
     if (this.err && this.tab === "Foto") return "Gagal";
     if (this.pv && !this.showLive)
       return this.synced ? "Siap ditinjau" : "Memuat desain…";
     if (this.frame && this.model) return "Gambar diterima";
     if (this.model) return "Menunggu gambar…";
-    return "Tidak terhubung";
+    return this.scanning && this.device ? "Terdeteksi" : "Tidak terhubung";
   }
   private lastCrew?: Crew[];
   private waiting = 0;
@@ -112,6 +248,7 @@ export class Session {
       this.busy ||
       this.running ||
       this.exporting ||
+      !!this.question ||
       !!this.active ||
       !!this.edit.length ||
       !!this.pending
@@ -128,7 +265,7 @@ export class Session {
   get identityLocked() {
     return this.busy || this.running || this.exporting || !!this.pending;
   }
-  go(t: string) {
+  async go(t: string) {
     if (this.identityLocked) return;
     if (this.active) {
       this.notice = "Simpan atau batalkan sesi ini dahulu.";
@@ -136,7 +273,7 @@ export class Session {
     }
     if (
       this.edit.length &&
-      !confirm("Tutup formulir tanpa menyimpan perubahan?")
+      !(await this.ask("Tutup formulir tanpa menyimpan perubahan?"))
     )
       return;
     if (!this.s && steps.indexOf(t) > 0) {
@@ -147,6 +284,7 @@ export class Session {
       this.notice = "Hentikan pemantauan EOS sebelum berpindah.";
       return;
     }
+    this.nextDetect = 0;
     this.newProject = false;
     this.tab = t;
     this.edit = [];
@@ -178,11 +316,11 @@ export class Session {
       !this.s?.sim ||
       this.active ||
       this.identityLocked ||
-      !confirm(
+      !(await this.ask(
         "Salin " +
           this.s.crew.length +
           " kru ke proyek kamera asli? Proyek latihan tetap tersimpan. Foto dan presensi tidak disalin.",
-      )
+      ))
     )
       return;
     await this.open("production");
@@ -196,9 +334,9 @@ export class Session {
     }
     if (
       this.valid &&
-      !confirm(
+      !(await this.ask(
         "Tinggalkan sisa impor? Pilih kembali daftar yang sama untuk melanjutkan.",
-      )
+      ))
     )
       return;
     const r = await this.call(
@@ -215,12 +353,13 @@ export class Session {
       this.model =
       this.frame =
         "";
+    this.device = this.detection = "";
     this.scope = "all";
     this.selection = [];
     this.checked = undefined;
     this.sim = false;
     this.edit = [];
-    this.mode = "Kamera R50";
+    this.mode = "Kamera Live";
     this.broken = this.pending = 0;
     this.go(r.state.crew.length ? "Foto" : "Data Kru");
   }
@@ -288,6 +427,15 @@ export class Session {
     });
     this.zone.runOutsideAngular(() =>
       setInterval(() => {
+        if (this.busy || this.running || this.timer || this.question) return;
+        if (this.retryAt && this.retryAt <= Date.now() && this.active) {
+          this.zone.run(() => this.connect(true));
+          return;
+        }
+        if (this.scanning && Date.now() >= this.nextDetect) {
+          this.zone.run(() => this.detect());
+          return;
+        }
         if (
           this.s &&
           !this.busy &&
@@ -296,7 +444,7 @@ export class Session {
           (this.model || this.watch || (!this.s.paused && this.queued))
         )
           this.zone.run(() => this.poll());
-      }, 200),
+      }, 110),
     );
   }
   async poll() {
@@ -309,6 +457,7 @@ export class Session {
         else {
           this.model = this.frame = "";
           this.showLive = false;
+          this.scheduleReconnect();
         }
       } else if (this.watch) {
         const r = await this.call("scan", {}, true);
@@ -373,13 +522,13 @@ export class Session {
     if (
       c[2] &&
       !review &&
-      !confirm(
+      !(await this.ask(
         "Buka sesi ulang untuk " +
           c[0][0] +
           " · " +
           c[0][1] +
           "? Riwayat tetap tersimpan.",
-      )
+      ))
     )
       return;
     const r = await this.call("select", { n: c[0][0], retake: !!c[2], review });
@@ -397,24 +546,34 @@ export class Session {
     this.pv = r.result;
     this.drawer = this.showLive = false;
     this.cropSide = 0;
-    this.focus(this.pv ? "stage" : "connect");
+    this.attempts = this.retryAt = 0;
+    if (
+      !this.pv &&
+      this.mode === "Kamera Live" &&
+      this.auto &&
+      (this.s?.sim || this.info.canon)
+    )
+      await this.connect();
+    else this.focus(this.pv ? "stage" : "connect");
   }
   async finish(save: boolean) {
     if (this.busy || !this.active || (save && !this.synced) || this.pending)
       return;
     if (
       !save &&
-      !confirm(
+      !(await this.ask(
         "Batalkan sesi " +
           this.active[0] +
           "? Foto yang belum disetujui masuk Perlu cek.",
-      )
+      ))
     )
       return;
     const r = await this.call("finish", {
       token: save ? this.pv?.token : null,
     });
     if (!r) return;
+    this.attempts = this.retryAt = 0;
+    this.settings = undefined;
     this.active = undefined;
     this.pv = undefined;
     this.model = this.frame = "";
@@ -468,6 +627,7 @@ export class Session {
   }
   async change(m: string) {
     if (this.identityLocked || (m === "Photo Merge" && this.active)) return;
+    this.attempts = this.retryAt = 0;
     if (this.model && !(await this.call("stop"))) return;
     if (this.watch && !(await this.call("unwatch"))) return;
     this.model = this.frame = this.err = this.notice = "";
@@ -476,17 +636,28 @@ export class Session {
     this.drawer = false;
     this.focus(this.active ? "connect" : "search");
   }
-  async connect() {
-    if (this.busy) return;
+  async connect(retry = false) {
+    if (this.busy || !this.active || this.model || this.mode !== "Kamera Live")
+      return;
+    this.retryAt = 0;
+    if (!retry) this.attempts = 0;
     this.cameraBusy = "Menghubungkan kamera dan menunggu Live View…";
     const r = await this.call("connect", {
       backend: this.backend,
       autofocus: this.autofocus,
     });
     this.cameraBusy = "";
+    this.settings = r?.settings;
     this.model = r?.result || "";
+    if (!this.model) {
+      this.device = "";
+      this.scheduleReconnect();
+      return;
+    }
+    this.attempts = 0;
     if (this.model) {
-      this.showLive = true;
+      this.showLive = !this.pv;
+      await this.poll();
       this.focus("stage");
     }
   }
@@ -499,14 +670,14 @@ export class Session {
       this.watch = !this.watch;
   }
 
-  closeBatch() {
+  async closeBatch() {
     if (
       this.running ||
       this.busy ||
       (this.valid &&
-        !confirm(
+        !(await this.ask(
           "Tinggalkan baris yang belum diproses? Pilih ulang daftar untuk melanjutkan.",
-        ))
+        )))
     )
       return;
     this.rows = [];
@@ -517,9 +688,9 @@ export class Session {
     if (this.active || this.running || this.busy || this.watch) return;
     if (
       this.valid &&
-      !confirm(
+      !(await this.ask(
         "Ganti daftar yang belum selesai? Pilih ulang daftar sebelumnya untuk melanjutkan.",
-      )
+      ))
     )
       return;
     const r = await this.call("inspect", { merge });
@@ -577,7 +748,7 @@ export class Session {
       return;
     }
     if (
-      !confirm(
+      !(await this.ask(
         "Ekspor " +
           count +
           " dari " +
@@ -585,7 +756,7 @@ export class Session {
           " kru. " +
           (total - count) +
           " tidak disertakan. Lanjutkan?",
-      )
+      ))
     )
       return;
     this.exporting = true;
@@ -611,7 +782,7 @@ export class Session {
     this.edit = c ? c[0].slice() : ["", "", "", "", "", ""];
     this.focus(this.original ? "field1" : "field0");
   }
-  key(e: KeyboardEvent) {
+  async key(e: KeyboardEvent) {
     const target = e.target as HTMLElement;
     if (
       e.isComposing ||
@@ -630,11 +801,12 @@ export class Session {
     if (e.repeat || this.busy || this.running) return;
     if (e.key === "Escape") {
       if (target.matches("input,textarea,select,[contenteditable]")) return;
+      e.preventDefault();
       if (this.drawer) {
         this.drawer = false;
         this.focus("drawerBtn");
       } else if (this.active) this.finish(false);
-      else if (this.edit.length && confirm("Batalkan perubahan kru?"))
+      else if (this.edit.length && (await this.ask("Batalkan perubahan kru?")))
         this.edit = [];
       return;
     }

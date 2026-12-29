@@ -41,7 +41,7 @@ class Studio extends View {
     "help",
     "about",
   ];
-  modes = ["Kamera R50", "Foto Manual", "Photo Merge"];
+  modes = ["Kamera Live", "Foto Manual", "Photo Merge"];
   get notes() {
     const u = this.u,
       s = u.s;

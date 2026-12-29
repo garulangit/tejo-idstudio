@@ -46,6 +46,7 @@ module.exports = async ({
     await page.locator("#field2:focus").waitFor();
     await click("Simpan data");
     await page.getByRole("alert").waitFor();
+    await shot("validasi");
     await page.locator("#field0:focus").waitFor();
     await click("Batal");
     await click("Tutup pesan");
@@ -70,12 +71,12 @@ module.exports = async ({
   await see(/3 baris/);
   await visible(/Proses semua valid/);
   await shot("merge");
-  await click("Kamera R50");
+  await click("Kamera Live");
   await page.locator("#search:focus").waitFor();
   await begin();
   await search.fill("000001");
   await key("Enter");
-  await click("Sambungkan simulator");
+  // Pemilihan pertama menyambungkan secara otomatis.
   await live();
   await key("Space");
   await proof();
@@ -84,11 +85,16 @@ module.exports = async ({
   await end();
   await page.keyboard.type("000002");
   await key("Enter");
-  await page.locator("#connect:focus").waitFor();
-  await key("Enter");
   await live();
+  assert.equal(timings.filter((t) => t[0] === "connect").length, 2);
   await visible("Jepret · Spasi");
   await shot("kamera");
+  if (width === 1093) {
+    await click("Putuskan");
+    await page.locator("#connect:focus").waitFor();
+    await key("Enter");
+    await live();
+  }
   await page.keyboard.down("Space");
   await proof();
   await page.keyboard.down("Space");
@@ -96,6 +102,10 @@ module.exports = async ({
   assert.equal(timings.filter((t) => t[0] === "capture").length, 2);
   await shot("tinjau");
   if (width === 1093) {
+    await page.getByRole("button", { name: "ID Board", exact: true }).click();
+    await page.getByRole("dialog").waitFor();
+    await key("Escape");
+    await stage.waitFor();
     const original = page.viewportSize();
     await page.setViewportSize({ width: 980, height: 500 });
     await visible("Simpan & lanjut");
@@ -124,7 +134,10 @@ module.exports = async ({
     await key("Enter");
     await proof();
     await click("Kontrol");
-    await click("ID Board");
+    await page
+      .locator("aside")
+      .getByRole("button", { name: "ID Board", exact: true })
+      .click();
     await click("Putar 90°");
     await enabled("Simpan & lanjut");
     await click("Tutup kontrol");
@@ -143,8 +156,11 @@ module.exports = async ({
     await click("Cadangkan sekarang");
     await see(/Tersimpan • Cadangan-/);
     await click("Pulihkan cadangan");
+    await see(/Tinggalkan sisa impor/);
+    await click("Lanjutkan");
     await see(/3 hadir/);
     await click("Buat proyek kamera asli");
+    await click("Lanjutkan");
     await see(/0 hadir/);
     await see(/600 kru/);
     await click("Photo Merge");
@@ -177,25 +193,32 @@ module.exports = async ({
     await see(/0 hadir/);
     await click(/Pilih 000032/);
     await see("000032");
-    assert(await button("Sambungkan EOS R50").isDisabled());
+    assert(await button("Sambungkan kamera").isDisabled());
     assert.equal(await button("Sambungkan simulator").count(), 0);
     await key("Escape");
+    await click("Lanjutkan");
     await page.locator("#search:focus").waitFor();
     await see(/1 hadir/);
-    for (const t of [
-      "Pengaturan",
-      "Cadangan dan Pemulihan",
-      "Bantuan",
-      "Tentang",
-    ]) {
-      await click(t);
-      await page
-        .getByRole("heading", { name: t, exact: true, level: 1 })
-        .waitFor();
-      assert.equal(
-        await page.evaluate(() => document.documentElement.scrollWidth),
-        width,
-      );
-    }
+  }
+  await click("Tinjau");
+  await shot("antrean");
+  await click("Foto");
+  await click("Foto Manual");
+  await shot("manual");
+  for (const t of [
+    "Pengaturan",
+    "Cadangan dan Pemulihan",
+    "Bantuan",
+    "Tentang",
+  ]) {
+    await click(t);
+    await page
+      .getByRole("heading", { name: t, exact: true, level: 1 })
+      .waitFor();
+    await shot(t.split(" ")[0].toLowerCase());
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      width,
+    );
   }
 };

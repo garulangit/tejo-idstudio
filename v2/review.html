@@ -28,6 +28,17 @@
           <img
             width="720"
             height="960"
+            tabindex="0"
+            role="button"
+            (click)="u.zoom('Foto terpilih', pv.photo)"
+            (keydown.enter)="
+              $event.stopPropagation(); u.zoom('Foto terpilih', pv.photo)
+            "
+            (keydown.space)="
+              $event.preventDefault();
+              $event.stopPropagation();
+              u.zoom('Foto terpilih', pv.photo)
+            "
             [src]="'data:image/jpeg;base64,' + pv.photo"
             alt="Foto sumber terpilih"
           />
@@ -46,6 +57,17 @@
                 height="480"
                 [src]="'data:image/jpeg;base64,' + proof.images[j]"
                 [alt]="title"
+                tabindex="0"
+                role="button"
+                (click)="u.zoom(title, proof.images[j])"
+                (keydown.enter)="
+                  $event.stopPropagation(); u.zoom(title, proof.images[j])
+                "
+                (keydown.space)="
+                  $event.preventDefault();
+                  $event.stopPropagation();
+                  u.zoom(title, proof.images[j])
+                "
                 (load)="u.loadedProof(proof.token, title)"
                 (error)="u.err = 'Pratinjau gagal. Pilih kandidat lagi.'"
               />
@@ -77,7 +99,7 @@
                 ? "Foto manual"
                 : u.s?.sim
                   ? "Kamera latihan"
-                  : "Canon EOS R50"
+                  : "Kamera Live"
             }}
           </h2>
           <p>
@@ -91,6 +113,11 @@
       }
     </div>
     <aside id="tools" tabindex="-1" [class.open]="u.drawer">
+      <div class="crewDetail">
+        <small>Identitas kru</small><strong>{{ d[1] }}</strong>
+        <span>{{ d[0] }} · {{ d[2] }}</span
+        ><span>{{ d[3] }} {{ d[4] }}</span>
+      </div>
       <button
         class="narrow"
         aria-label="Tutup kontrol"
@@ -155,7 +182,7 @@
           <p class="warning">Board tertahan hingga Impact terpasang.</p>
         }
       }
-      @if (u.mode === "Kamera R50") {
+      @if (u.mode === "Kamera Live") {
         <tj-camera />
       } @else {
         <h3>Foto Manual</h3>
@@ -187,6 +214,18 @@
       }
     </aside>
   </div>
+  <dialog class="lightbox" id="zoom" aria-labelledby="zoomTitle" #zoom>
+    <div class="inline">
+      <h2 id="zoomTitle">{{ u.zoomTitle }} · {{ d[0] }} · {{ d[1] }}</h2>
+      <button autofocus (click)="zoom.close()">Tutup pratinjau</button>
+    </div>
+    @if (u.zoomPhoto) {
+      <img
+        [src]="'data:image/jpeg;base64,' + u.zoomPhoto"
+        [alt]="u.zoomTitle"
+      />
+    }
+  </dialog>
   <div class="actions">
     <button [disabled]="u.identityLocked" (click)="u.finish(false)">
       Batal

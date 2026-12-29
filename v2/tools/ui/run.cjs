@@ -14,6 +14,22 @@ const sizes = [
   [1093, 614, 1.25],
   [1920, 1080, 1],
   [1536, 864, 1.25],
+  ...(!before
+    ? [
+        [1536, 864, 1],
+        [2560, 1440, 1],
+        [911, 512, 1.5],
+      ]
+    : []),
+  ...(process.env.ALL_SCALES
+    ? [
+        [1229, 691, 1.25],
+        [1024, 576, 1.5],
+        [1280, 720, 1.5],
+        [2048, 1152, 1.25],
+        [1707, 960, 1.5],
+      ]
+    : []),
 ];
 async function run(browser, [width, height, deviceScaleFactor]) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "tejo-ui-"));
@@ -23,11 +39,14 @@ async function run(browser, [width, height, deviceScaleFactor]) {
   const pending = [],
     errors = [],
     timings = [];
-  let recent, backup;
+  let recent,
+    backup,
+    testDevice = false;
   const page = await browser.newPage({
     viewport: { width, height },
     deviceScaleFactor,
     locale: "id-ID",
+    reducedMotion: "reduce",
   });
   page.setDefaultTimeout(40000);
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -59,6 +78,18 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     timings.push([op, start, performance.now()]);
     if (res.value?.root) recent = res.value.root;
     if (op === "backup") backup = res.value.result;
+    if (testDevice && op === "info") {
+      res.value.canon = true;
+      res.value.edsdk = true;
+      res.value.sdkVersion = "13.20.10";
+      res.value.recent = {
+        name: "Uji identitas",
+        location: recent,
+        sim: false,
+        done: 0,
+        left: 2,
+      };
+    }
     return {
       data: res.value ?? (res.error ? undefined : true),
       error: res.error,
@@ -93,19 +124,55 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     await page.waitForFunction(() =>
       [...document.images].every((i) => i.complete && i.naturalWidth > 0),
     );
-    const layout = await page.evaluate(() => [
-      document.documentElement.scrollWidth,
-      document.documentElement.scrollHeight,
-    ]);
-    if (!before) assert.deepEqual(layout, [width, height], name);
-    if (out)
-      await page.screenshot({
-        path: path.join(
-          out,
-          (before ? "awal" : "baru") + "-" + width + "-" + name + ".png",
-        ),
+    const original = await page.evaluate(
+      () => document.documentElement.dataset.theme,
+    );
+    const toggle = () =>
+      page.evaluate(() => document.querySelector(".themeButton").click());
+    for (const theme of before
+      ? ["awal"]
+      : [original, original === "light" ? "dark" : "light"]) {
+      if (!before && theme !== original) await toggle();
+      const metrics = await page.evaluate(() => {
+        const d = document.documentElement;
+        return {
+          width: d.scrollWidth,
+          height: d.scrollHeight,
+          theme: d.dataset.theme,
+          bg: getComputedStyle(document.body).backgroundColor,
+        };
       });
-    console.log(width, name, ...layout);
+      if (!before) {
+        assert.deepEqual(
+          metrics,
+          {
+            width,
+            height,
+            theme,
+            bg: theme === "dark" ? "rgb(9, 9, 9)" : "rgb(245, 246, 247)",
+          },
+          name,
+        );
+      }
+      if (out)
+        await page.screenshot({
+          path: path.join(
+            out,
+            before
+              ? "awal-" + width + "-" + name + ".png"
+              : theme +
+                  "-" +
+                  width +
+                  "-" +
+                  deviceScaleFactor * 100 +
+                  "-" +
+                  name +
+                  ".png",
+          ),
+        });
+    }
+    if (!before) await toggle();
+    console.log(width, deviceScaleFactor, name);
   };
   let start;
   const begin = async () => {
@@ -133,7 +200,7 @@ async function run(browser, [width, height, deviceScaleFactor]) {
       const { origin, pathname } = new URL(route.request().url());
       if (
         origin !== "http://127.0.0.1" ||
-        !/^\/(index\.html|style\.css|dist\/ui\.js|brand\/[a-z-]+\.svg)$/.test(
+        !/^\/(index\.html|theme\.js|style\.css|dist\/ui\.js|brand\/[a-z-]+\.svg)$/.test(
           pathname,
         )
       )
@@ -142,6 +209,20 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     });
     await page.goto("http://127.0.0.1/index.html");
     await page.locator(".formats button").first().waitFor();
+    if (!before) {
+      assert.equal(
+        await page.evaluate(() => document.documentElement.dataset.theme),
+        "dark",
+      );
+      await click("Gunakan tema terang");
+      await page.reload();
+      await page.locator(".formats button").first().waitFor();
+      assert.equal(
+        await page.evaluate(() => document.documentElement.dataset.theme),
+        "light",
+      );
+      await click("Gunakan tema gelap");
+    }
     await shot("proyek");
     await page.getByLabel("Nama proyek").fill("Koridor Malioboro");
     await page.getByRole("checkbox", { name: /latihan/i }).check();
@@ -200,6 +281,13 @@ async function run(browser, [width, height, deviceScaleFactor]) {
         width,
         timings,
       });
+    if (!before && width === 1093) {
+      testDevice = true;
+      await page.reload();
+      await click("Lanjutkan proyek terakhir");
+      await page.locator("#search:focus").waitFor();
+      await require("./reconnect.cjs")({ page, button, click, key, see });
+    }
     assert.deepEqual(errors, []);
   } catch (e) {
     if (out) await page.screenshot({ path: path.join(out, "error.png") });
@@ -223,7 +311,10 @@ async function run(browser, [width, height, deviceScaleFactor]) {
   });
   try {
     for (const size of sizes.filter(
-      (s) => !process.env.WIDTH_TEST || s[0] === +process.env.WIDTH_TEST,
+      (s) =>
+        (!process.env.WIDTH_TEST ||
+          process.env.WIDTH_TEST.split(",").includes(String(s[0]))) &&
+        (!process.env.SCALE_TEST || s[2] === +process.env.SCALE_TEST),
     ))
       await run(browser, size);
   } finally {

@@ -59,3 +59,7 @@ Audit 247 entri SDK 13.20.10. Kedua DLL x64 tanpa Authenticode. Pengguna mengonf
 ## 2.1 fase 8a · Isolasi definisi kompilasi DLL pengujian · dari 0373b0f
 
 Pada 0373b0f bridge dan test_bridge terkompilasi. DLL uji gagal karena definisi sintetis tidak diteruskan ke target test_runtime. Isolasi target pengujian dengan TJ_SYNTHETIC_ONLY. Periksa ulang Windows di Actions.
+
+## 2.1 fase 9 · Kamera Live, dua tema dan alur tanpa klik · dari 733bf3b
+
+Build Windows 733bf3b lulus termasuk uji ABI sintetis dan penolakan DLL asing. Tema gelap bawaan dan terang tersimpan. Nama Kamera Live, sambungan otomatis, pemulihan pada jalur yang sama, panel ISO dan AF, pratinjau yang bisa diperbesar. Chromium 4 resolusi × 3 skala × 2 tema lulus lokal. Uji transport sintetis ulang lulus setelah menambahkan label ISO. Lanjutkan uji paket Windows dan laporan.

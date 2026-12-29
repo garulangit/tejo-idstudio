@@ -25,6 +25,8 @@ const paths: Record<string, string> = {
   next: "M9 5L16 12L9 19",
   back: "M15 5L8 12L15 19",
   image: "M3 4H21V20H3ZM3 17L9 11L13 15L16 12L21 17M15 8H16",
+  sun: "M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6.5 6.5M17.5 17.5L19 19M19 5L17.5 6.5M5 19L6.5 17.5M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12",
+  moon: "M20 15A9 9 0 0 1 9 3A9 9 0 1 0 20 15Z",
   close: "M6 6L18 18M18 6L6 18",
 };
 @Component({

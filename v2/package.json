@@ -27,6 +27,7 @@
       "preload.cjs",
       "index.html",
       "style.css",
+      "theme.js",
       "dist/ui.js",
       "ops.json",
       "recent.cjs",

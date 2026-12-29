@@ -1,18 +1,19 @@
 @if (!u.active || !u.s?.sim) {
   <div class="device">
     @if (!u.active) {
-      <strong>Canon EOS R50</strong>
+      <strong>Kamera Live</strong>
     }
     <select
       aria-label="Jalur kamera"
-      [(ngModel)]="u.backend"
-      [disabled]="u.busy || !!u.model"
-      (ngModelChange)="u.checked = undefined"
+      [ngModel]="u.autoBackend ? 'auto' : u.backend"
+      [disabled]="u.busy || !!u.model || !!u.retryAt"
+      (ngModelChange)="u.selectBackend($event)"
     >
-      <option value="usb">USB Windows · tanpa SDK</option>
+      <option value="auto">Otomatis · {{ u.backendLabel }}</option>
       <option value="edsdk" [disabled]="!u.info.edsdk">
         Canon EDSDK {{ u.info.edsdk ? "" : "· belum terpasang" }}
       </option>
+      <option value="usb">USB Windows · tanpa SDK</option>
     </select>
     @if (!u.active) {
       <button
@@ -27,11 +28,18 @@
           height="58"
           [src]="'data:image/jpeg;base64,' + test.frame"
           alt="Cuplikan uji Live View"
-        /><span>{{ test.model }} · {{ u.checkedAt }} · Uji ditutup</span>
+        />
+        <span>{{ test.model }} · {{ u.checkedAt }} · Uji ditutup</span>
       } @else if (!u.info.canon) {
         <span>Uji kamera memerlukan paket Windows lengkap.</span>
+      } @else if (u.scanning && u.device) {
+        <span>{{ u.device }} terdeteksi</span>
       } @else {
-        <span>Tutup EOS Utility. Gunakan USB data dan JPEG.</span>
+        <span>{{
+          u.detection
+            ? "Periksa USB dan tutup EOS Utility [" + u.detection + "]"
+            : "Gunakan kabel data USB dan JPEG."
+        }}</span>
       }
     }
   </div>
@@ -41,7 +49,7 @@
     @if (!u.pv) {
       <h3>Simulator</h3>
       <p>
-        Angka pada gambar latihan adalah nomor pola uji. Gunakan NIK di bilah
+        Angka pada gambar latihan adalah nomor pola uji. Cocokkan NIK di bilah
         identitas.
       </p>
     }
@@ -50,20 +58,44 @@
       ><input
         type="checkbox"
         [(ngModel)]="u.autofocus"
-        [disabled]="u.busy || !!u.model"
-      />Autofokus</label
+        [disabled]="u.busy || !!u.model || !!u.retryAt"
+      />Autofokus saat jepret</label
     >
-    <p>
-      {{
-        u.info.canon
-          ? "Mode foto tunggal, JPEG Large. Tutup EOS Utility sebelum menyambungkan."
-          : "Bridge tidak tersedia. Ekstrak paket Windows lengkap atau pilih Foto Manual."
-      }}
-    </p>
+    @if (!u.model) {
+      <p>
+        {{
+          u.info.canon
+            ? "Pilih JPEG Large dan tutup EOS Utility."
+            : "Bridge tidak tersedia. Ekstrak paket Windows lengkap atau pilih Foto Manual."
+        }}
+      </p>
+    }
   }
   @if (u.model) {
     <p>{{ u.model }} · {{ u.s?.sim ? "Latihan" : u.backendLabel }}</p>
+    @if (!u.s?.sim && u.backend === "edsdk") {
+      @if (u.settings; as cfg) {
+        @if (cfg.options.length) {
+          <label
+            >ISO<select aria-label="ISO"
+              [ngModel]="cfg.iso"
+              (ngModelChange)="u.adjust('iso', $event)"
+              [disabled]="u.busy"
+            >
+              @for (option of cfg.options; track option.code) {
+                <option [ngValue]="option.code">{{ option.label }}</option>
+              }
+            </select></label
+          >
+        }
+      }
+      <button [disabled]="u.busy || !u.frame" (click)="u.adjust('focus')">
+        Fokus sekarang
+      </button>
+    }
     <button [disabled]="u.busy" (click)="u.change(u.mode)">Putuskan</button>
+  } @else if (u.retryAt) {
+    <button (click)="u.retryAt = 0">Hentikan percobaan</button>
   } @else {
     <button
       id="connect"
@@ -71,13 +103,15 @@
       [disabled]="u.busy || (!u.info.canon && !u.s?.sim)"
       (click)="u.connect()"
     >
-      {{ u.s?.sim ? "Sambungkan simulator" : "Sambungkan EOS R50" }}
+      {{ u.s?.sim ? "Sambungkan simulator" : "Sambungkan kamera" }}
     </button>
   }
 } @else if (u.s?.sim && u.tab === "Foto") {
   <div class="hint">
-    Latihan memakai simulator. Uji Live View hanya memeriksa kamera
-    fisik.<button [disabled]="u.busy" (click)="u.production()">
+    Latihan memakai simulator. Uji Live View memeriksa kamera fisik.<button
+      [disabled]="u.busy"
+      (click)="u.production()"
+    >
       Buat proyek kamera asli
     </button>
   </div>
