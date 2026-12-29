@@ -39,3 +39,6 @@ export const useStudio=defineStore('studio',()=>{
  }
  return {s,health,info,error,notice,busy,act,page,request,refresh}
 })
+export const file64=(file:File)=>new Promise<string>((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=reject;r.readAsDataURL(file)})
+export const status:Record<string,string>={waiting:'Menunggu',called:'Dipanggil',shooting:'Sedang foto',review:'Ditinjau',done:'Selesai',retake:'Foto ulang',skipped:'Dilewati',ready:'Siap cetak',queued:'Dalam antrean',working:'Diproses',failed:'Gagal',paused:'Ditunda'}
+export const ready=(p:Row)=>p.active&&p.output==='ready'&&!p.stale&&!['shooting','review','retake'].includes(p.state)

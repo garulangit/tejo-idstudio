@@ -1,3 +1,4 @@
+from .people import People
 from .core import Store, require
 from tools.simulate import chart
 from renderer import render as rr
@@ -5,7 +6,10 @@ from io import BytesIO
 import base64, json
 
 
-class Studio(Store):
+class Studio(People, Store):
+    def state(self):
+        return dict(super().state(), people=self.roster())
+
     def sample(self):
         with rr.render(
             "front",
@@ -17,6 +21,10 @@ class Studio(Store):
 
     def call(self, action, data, key):
         actions = {
+            **{
+                k: getattr(self, k)
+                for k in "history save preview_import commit_import checkin queue".split()
+            },
             "state": self.state,
             "preflight": self.preflight,
             "sample": self.sample,
