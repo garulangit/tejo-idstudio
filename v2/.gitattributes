@@ -1,0 +1,3 @@
+formats/*.csv -text
+sample/*.csv -text
+renderer/coordinates.csv -text
