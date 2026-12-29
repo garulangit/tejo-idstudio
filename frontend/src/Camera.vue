@@ -302,7 +302,12 @@ onUnmounted(() => window.removeEventListener("keydown", key));
           Foto ulang
         </button>
         <button
-          v-if="r.state === 'quarantine' && r.available && s.state === 'active'"
+          v-if="
+            r.state === 'quarantine' &&
+            r.reason !== 'Uji transfer' &&
+            r.available &&
+            s.state === 'active'
+          "
           @click="link(r.id)"
         >
           Tautkan ke {{ s.nik }}

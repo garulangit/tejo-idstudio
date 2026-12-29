@@ -26,7 +26,7 @@ def test_upgrade(tmp_path):
 
     db = sqlite3.connect(tmp_path / "DB/studio.db")
     db.executescript(
-        "drop table drafts; drop table shipped; drop index one_open; drop index job_approval; pragma user_version=1;"
+        "drop table drafts; drop table shipped; drop index one_open; drop index job_approval; drop index crew_days; pragma user_version=1;"
     )
     db.close()
     s = Studio(tmp_path, True)
@@ -115,3 +115,71 @@ def test_resume_and_stale(tmp_path, monkeypatch):
     h.remember(pointer)
     assert h.problem and not h.studio and not (h.base / "Uji - Kru").exists()
     h.close()
+
+
+def test_transfer_without_identity(tmp_path):
+    from tools.simulate import chart
+
+    from .test_capture import begin
+
+    s = Studio(tmp_path, True)
+    s.transfer_test(True)
+    f = s.inbox / "TEST.JPG"
+    f.write_bytes(chart(99))
+    s.observe(f, "")
+    for _ in range(3):
+        s.tick()
+    assert s.camera_state()["tested"]
+    s.transfer_test(False)
+    sid = begin(s)
+    with pytest.raises(ValueError):
+        s.call("link", {"sid": sid, "id": s.gallery()[0]["id"], "nik": "000023"}, uid())
+    assert not s.camera_state()["shots"]
+    s.inbox.rename(tmp_path / "unplugged")
+    with pytest.raises(ValueError):
+        s.scan()
+    s.close()
+
+
+def test_shipped(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
+
+    from app.core import checksum
+    from tools.acceptance import batch
+
+    s = Studio(tmp_path, True)
+    batch(s, 2)
+    jobs = [p["job"] for p in s.roster()]
+
+    def request(i):
+        return s.call(
+            "schedule",
+            {
+                "kind": "export",
+                "options": {
+                    "ids": [i],
+                    "partial": True,
+                    "formats": ["jpg"],
+                    "expected": [jobs[i - 1]],
+                    "fresh": True,
+                },
+            },
+            uid(),
+        )
+
+    with ThreadPoolExecutor(1) as pool:
+        for i in (1, 2):
+            id = request(i)
+            with pytest.raises(ValueError):
+                request(i)
+            assert s.run_task(pool)
+            record = s.one("select * from tasks where id=?", id)
+            assert record["state"] == "ready"
+            assert s.one("select sha from shipped where task_id=?", id)["sha"] == checksum(
+                Path(record["result"])
+            )
+            with pytest.raises(ValueError):
+                request(i)
+            assert sum(r["shipped"] for r in s.roster()) == i
+    s.close()

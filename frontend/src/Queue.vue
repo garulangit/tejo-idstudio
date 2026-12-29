@@ -80,7 +80,7 @@ async function repeat(p: Row) {
     <div v-for="p in hits.slice(0, 5)" :key="p.id" class="person">
       <b>{{ p.nik }} · {{ p.name }}</b
       ><small>{{ p.position }} {{ p.aid ? no(p.queue_no) : "" }}</small>
-      <button v-if="!p.aid" @click="arrive(p)">Hadir</button>
+      <button :disabled="a.busy" v-if="!p.aid" @click="arrive(p)">Hadir</button>
       <template v-if="p.approval && p.state !== 'retake'"
         ><small>Sudah foto · {{ p.photo_day }}</small
         ><button v-if="!session.id" @click="repeat(p)">
@@ -90,6 +90,7 @@ async function repeat(p: Row) {
       <button
         v-else-if="!session.id && !a.s.testing"
         class="primary"
+        :disabled="a.busy"
         @click="arrive(p, true)"
       >
         {{ p.aid ? "Mulai foto" : "Hadir & Mulai" }}

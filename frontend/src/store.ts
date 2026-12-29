@@ -38,6 +38,12 @@ export const useStudio = defineStore("studio", () => {
   }
   async function refresh() {
     const next = await request("state");
+    if (
+      next.session.id &&
+      next.session.id === s.value.session?.id &&
+      (next.draft.revision || 0) < (s.value.draft?.revision || 0)
+    )
+      next.draft = s.value.draft;
     if (!s.value.project || next.seq >= s.value.seq) s.value = next;
   }
   async function events() {

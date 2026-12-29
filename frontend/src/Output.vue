@@ -86,6 +86,10 @@ async function pack() {
       kind: "export",
       options: {
         ids: ids.value,
+        fresh: fresh.value,
+        expected: rows.value
+          .filter((r) => ids.value.includes(r.id))
+          .map((r) => r.job),
         formats: formats.value,
         duplex: duplex.value,
         partial,

@@ -167,6 +167,11 @@ def migrate(db, root):
         CREATE TABLE shipped(job_id TEXT REFERENCES job, task_id TEXT REFERENCES tasks, sha TEXT, PRIMARY KEY(job_id,task_id));
         CREATE UNIQUE INDEX one_open ON session((1)) WHERE closed_utc IS NULL;
         CREATE INDEX job_approval ON job(approval_id);
+        INSERT OR IGNORE INTO shipped
+        SELECT j.id,t.id,'' FROM tasks t JOIN json_each(t.payload,'$.rows') r
+        JOIN job j ON j.approval_id=json_extract(r.value,'$.approval') AND j.input_hash=json_extract(r.value,'$.input')
+        WHERE t.kind='export' AND t.state='ready';
+        CREATE INDEX crew_days ON attendance(employee_id,day);
         PRAGMA user_version=2;
         COMMIT;""")
 

@@ -72,3 +72,6 @@ Uji UI awal gagal saat klik simulasi bersamaan penulisan Hadir. Tombol ditahan k
 
 ### v1.1 07 Kandidat Windows desktop
 Regresi backend 33 lulus dan restart tambahan lulus. Penunjuk status batch dan gerbang perangkat di QA_REPORT.md. WebView2 dan fallback localhost tetap dipakai.
+
+### v1.1 Regresi konkurensi UI dan versi ekspor
+Reproduksi saat beban batch. Panggil terlihat sebelum Hadir selesai. Kunci kontrol saat mutasi, pertahankan versi draft terbaru, batasi piksel pratinjau saja, pisahkan uji JPEG, migrasikan riwayat paket dan cegah duplikasi ekspor susulan. Empat tes desktop, lint dan build Vue lulus. PR #1 ke work.

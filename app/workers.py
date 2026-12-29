@@ -22,7 +22,27 @@ class Tasks:
         require(kind in ("backup", "export", "restore"))
         payload = options or {}
         if kind == "export":
-            payload = snapshot(self, **payload)
+            args = dict(payload)
+            expected = args.pop("expected", None)
+            fresh = args.pop("fresh", False)
+            payload = snapshot(self, **args)
+            jobs = {r["job"] for r in payload["rows"]}
+            if expected is not None:
+                require(set(expected) == jobs, "Versi hasil berubah. Periksa ulang pilihan.")
+            if fresh:
+                require(
+                    not any(self.one("select 1 from shipped where job_id=?", job) for job in jobs),
+                    "Versi ini sudah diekspor.",
+                )
+                for pending in self.rows(
+                    "select payload from tasks where kind='export' and state in ('queued','working','paused')"
+                ):
+                    require(
+                        not jobs.intersection(
+                            row.get("job") for row in json.loads(pending["payload"])["rows"]
+                        ),
+                        "Sebagian hasil masih dalam antrean ekspor.",
+                    )
         if kind == "restore":
             require(
                 re.fullmatch("[a-f0-9]{32}.zip", payload["file"])
@@ -151,6 +171,7 @@ class Tasks:
             else:
                 require(data["demo"] == self.demo)
                 result = pool.submit(package, self.root, id, data).result()
+                sha = (self.workdir(id).with_name(id) / "SHA256.txt").read_text()
             state = "ready"
         except InterruptedError:
             state, result = "paused", "Ditunda. Hasil sebelumnya aman."
@@ -172,8 +193,6 @@ class Tasks:
         with self.tx():
             self.db.execute("update tasks set state=?,result=? where id=?", (state, result, id))
             if state == "ready" and t["kind"] == "export":
-                path = self.workdir(id).with_name(id)
-                sha = (path / "SHA256.txt").read_text()
                 self.db.executemany(
                     "insert or ignore into shipped values(?,?,?)",
                     [(r["job"], id, sha) for r in data["rows"] if "job" in r],

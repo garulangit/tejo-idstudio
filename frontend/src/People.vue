@@ -250,7 +250,7 @@ async function start(p: Row) {
               }}</span>
             </td>
             <td>
-              <div class="row" v-if="p.active">
+              <fieldset class="row" v-if="p.active" :disabled="a.busy">
                 <button
                   v-if="!p.aid"
                   @click="a.act('checkin', { ids: [p.id] })"
@@ -284,7 +284,7 @@ async function start(p: Row) {
                 >
                   {{ p.state === "done" ? "Galeri" : "Studio" }}
                 </button>
-              </div>
+              </fieldset>
             </td>
           </tr>
         </tbody>

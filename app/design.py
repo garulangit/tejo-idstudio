@@ -69,7 +69,7 @@ def suggest(data):
     return {"crop": crop, "warn": warn}
 
 
-def crop_image(data, opt, photo):
+def crop_image(data, opt, photo, screen=False):
     img, _ = decode(data)
     require(
         set(opt) == set(DEFAULT)
@@ -112,19 +112,22 @@ def crop_image(data, opt, photo):
             Image.fromarray((mask % 2) * 255).resize(img.size),
         )
     buf = BytesIO()
-    img.save(buf, "PNG")
+    # Preview uses the same crop and reports original PPI. Print pixels are unchanged.
+    if screen:
+        img.thumbnail((round(w * 240 / 72), round(h * 240 / 72)), Image.Resampling.LANCZOS)
+    img.save(buf, "PNG", compress_level=1 if screen else 6)
     buf.seek(0)
     return buf, round(ppi, 1)
 
 
-def render_one(payload, data, kind):
+def render_one(payload, data, kind, screen=False):
     p = payload["identity"]
     require(
         digest(data) == p["sha"] and p["engine"] == ENGINE and fonts(p["demo"]) == p["fonts"],
         "Sumber atau versi renderer berubah.",
     )
     mapping = payload["mapping"]
-    pic, ppi = crop_image(data, payload["crops"][kind], mapping["templates"][kind]["photo"])
+    pic, ppi = crop_image(data, payload["crops"][kind], mapping["templates"][kind]["photo"], screen)
     values = dict(p, name=p["print_name"] or p["name"])
     doc = rr.render(
         kind,
@@ -141,7 +144,7 @@ def render_one(payload, data, kind):
 def previews(payload, data):
     result = {}
     for k in KINDS:
-        doc, ppi = render_one(payload, data, k)
+        doc, ppi = render_one(payload, data, k, screen=True)
         with doc:
             buf = doc[0].get_pixmap(dpi=125).tobytes("jpg", jpg_quality=94)
             result[k] = {

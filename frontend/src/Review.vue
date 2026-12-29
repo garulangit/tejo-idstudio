@@ -47,7 +47,7 @@ async function reset(force = false) {
   }
 }
 function preview() {
-  if (!opt.value) return;
+  if (!opt.value || !s.value.id) return;
   invalidate();
   const generation = epoch,
     sid = s.value.id,
@@ -69,6 +69,14 @@ function preview() {
       });
       last = id;
       saved = JSON.stringify(edits);
+      if (a.s.session.id === sid)
+        a.s.draft = {
+          sid,
+          capture_id: id,
+          crops: saved,
+          pinned,
+          revision: version,
+        };
       if (generation !== epoch) return;
       if (a.s.conflict.id || a.s.pending) {
         pending.value = "Menunggu verifikasi transfer";

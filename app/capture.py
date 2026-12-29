@@ -300,7 +300,7 @@ class Camera:
             except (ValueError, TypeError):
                 reason = "EXIF meragukan"
         if self.one("select id from capture where sha256=?", sha):
-            reason = "Duplikat. Periksa sesi asal."
+            reason = "Uji transfer" if reason == "Uji transfer" else "Duplikat. Periksa sesi asal."
         rel = ("Quarantine/" if reason else "Originals/") + id + ".jpg"
         atomic(self.root / rel, data)
         self.db.execute(
@@ -362,7 +362,7 @@ class Camera:
         self.source(id)
         require(
             self.db.execute(
-                "update capture set state='candidate',session_id=? where id=? and state='quarantine'",
+                "update capture set state='candidate',session_id=? where id=? and state='quarantine' and reason!='Uji transfer'",
                 (sid, id),
             ).rowcount
         )
