@@ -207,3 +207,11 @@ input[type="range"] {
     margin: 5px;
   }
 }
+@media(max-height:680px){
+ .workspace section{padding:10px}
+ .workspace .designs img{height:24vh;margin:3px auto}
+ .workspace label{margin:0}
+ .workspace button{padding:6px}
+ .workspace p{font-size:13px}
+ .status{padding:7px 0}
+}
