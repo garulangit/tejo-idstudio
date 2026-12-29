@@ -1,0 +1,59 @@
+name: TJ ID Studio Windows
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Check templates, mock workbook and SQLite
+        run: |
+          python -m pip install -r requirements-kit.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python tools/check_kit.py
+      - name: Only build after implementation
+        id: phase
+        shell: pwsh
+        run: |
+          if (Test-Path app/main.py) {
+            "app=yes" >> $env:GITHUB_OUTPUT
+          } else {
+            "Kit checks only. No Windows build yet." >> $env:GITHUB_STEP_SUMMARY
+          }
+      - name: Install build dependencies
+        if: steps.phase.outputs.app == 'yes'
+        run: |
+          python -m pip install -r requirements-dev.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (!(Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and !(Test-Path "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe")) {
+            choco install innosetup --yes --no-progress
+          }
+      - name: Test, render and build release candidate
+        if: steps.phase.outputs.app == 'yes'
+        shell: pwsh
+        run: ./windows/build.ps1 -Mode all
+      - name: Store candidate with checksums
+        if: steps.phase.outputs.app == 'yes'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: TJ-ID-Studio-Windows-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            release/*/TJ-ID-Studio-*.exe
+            release/*/TJ-ID-Studio-*.zip
+            release/*/SHA256SUMS.txt
+            release/*/qa/summary.json
+          if-no-files-found: error
+          retention-days: 14
