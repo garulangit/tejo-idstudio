@@ -1,0 +1,130 @@
+module.exports = async ({
+  page,
+  click,
+  key,
+  button,
+  see,
+  shot,
+  begin,
+  end,
+  assert,
+  width,
+  timings,
+}) => {
+  const search = page.locator("#search"),
+    stage = page.locator("#stage:focus");
+  const enabled = async (name) =>
+    button(name).first().and(page.locator(":enabled")).waitFor();
+  const visible = async (name) => {
+    const b = await button(name).first().boundingBox();
+    assert(
+      b &&
+        b.x >= 0 &&
+        b.y >= 0 &&
+        b.y + b.height <= page.viewportSize().height &&
+        b.x + b.width <= width,
+      name,
+    );
+  };
+  const live = async () => {
+    await page.getByAltText("Live View", { exact: true }).waitFor();
+    await stage.waitFor();
+  };
+  const proof = async () => {
+    await enabled("Simpan & lanjut");
+    await stage.waitFor();
+    await visible("Simpan & lanjut");
+  };
+  await click("Impor master");
+  await click(/Proses semua valid.*600/);
+  await see("600 tersimpan");
+  await click("Kembali ke kru");
+  await see(/600 kru/);
+  await shot("kru");
+  await search.fill("000600");
+  await see("000600");
+  await search.clear();
+  await click("Foto");
+  await click("Photo Merge");
+  await click("Pilih daftar dan folder foto");
+  await see(/3 baris/);
+  await shot("merge");
+  await click("Kamera R50");
+  await page.locator("#search:focus").waitFor();
+  await begin();
+  await search.fill("000001");
+  await key("Enter");
+  await click("Sambungkan simulator");
+  await live();
+  await key("Space");
+  await proof();
+  await key("Enter");
+  await page.locator("#search:focus").waitFor();
+  await end();
+  await page.keyboard.type("000002");
+  await key("Enter");
+  await page.locator("#connect:focus").waitFor();
+  await key("Enter");
+  await live();
+  await visible("Jepret · Spasi");
+  await shot("kamera");
+  await page.keyboard.down("Space");
+  await proof();
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  assert.equal(timings.filter((t) => t[0] === "capture").length, 2);
+  await shot("tinjau");
+  await key("Space");
+  await button("Kandidat 2").waitFor();
+  await proof();
+  await key("ArrowLeft");
+  await page.locator('[aria-label="Kandidat 1"][aria-pressed=true]').waitFor();
+  await proof();
+  await key("ArrowRight");
+  await page.locator('[aria-label="Kandidat 2"][aria-pressed=true]').waitFor();
+  await proof();
+  await key("Enter");
+  await page.locator("#search:focus").waitFor();
+  await click("Produksi");
+  await see(/2 disetujui/);
+  await shot("produksi");
+  assert(await button("Buat ZIP percetakan").isDisabled());
+  if (width === 1093) {
+    await click("Tinjau");
+    await search.fill("000001");
+    await key("Enter");
+    await proof();
+    await click("Kontrol");
+    await click("ID Board");
+    await click("Putar 90°");
+    await enabled("Simpan & lanjut");
+    await click("Tutup kontrol");
+    await page.locator("#drawerBtn:focus").waitFor();
+    await click("Simpan & lanjut");
+    await see(/2 hadir/);
+    await click("Foto");
+    await click("Foto Manual");
+    await search.fill("000003");
+    await key("Enter");
+    await click("Pilih foto");
+    await proof();
+    await key("Enter");
+    await page.locator("#search:focus").waitFor();
+    await click("Cadangan dan Pemulihan");
+    await click("Cadangkan sekarang");
+    await see(/Tersimpan • Cadangan-/);
+    await click("Pulihkan cadangan");
+    await see(/3 hadir/);
+    await click("Buat proyek kamera asli");
+    await see(/0 hadir/);
+    await see(/600 kru/);
+    await click("Photo Merge");
+    await click("Pilih daftar dan folder foto");
+    await click(/Proses semua valid.*3/);
+    await see("3 tersimpan");
+    await click("Produksi");
+    await see(/Board tertahan/);
+    await click("Tinjau");
+    await see(/0 hadir/);
+  }
+};

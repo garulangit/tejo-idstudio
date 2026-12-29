@@ -40,8 +40,11 @@ jobs:
           "$RUNNER_TEMP/test_ptp"
           npm run build
           npm test
+          node --test tools/ui/recent.test.cjs
+          CHROMIUM=/usr/bin/google-chrome npm run test:ui
           python tools/simulate.py --out sample/Batch --count 600 --delay 0
           npm run soak
+          python mixed.py
       - if: runner.os == 'Linux' && github.event_name != 'pull_request'
         name: Render 600 pasang sintetis dan periksa hash
         run: |
@@ -68,3 +71,24 @@ jobs:
             v2/release/*.txt
           if-no-files-found: error
           retention-days: 14
+      - if: runner.os == 'Windows'
+        name: Unduh kembali paket dari Actions
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: Tejo-Card-Studio-v2.1-win-x64-portable
+          path: v2/build/unduh
+      - if: runner.os == 'Windows'
+        name: Verifikasi unduhan dan EXE hasil ekstraksi
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'build/unduh/Tejo-Card-Studio-v2.1-win-x64-portable.zip'
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash
+          if ($actual -ne (Get-FileHash 'release/Tejo-Card-Studio-v2.1-win-x64-portable.zip').Hash) {throw 'SHA unduhan berbeda'}
+          if ((Get-Content 'build/unduh/SHA256SUMS.txt') -ne "$actual  $(Split-Path $zip -Leaf)") {throw 'Checksum salah'}
+          $target = Join-Path $env:RUNNER_TEMP 'Tejo 2.1 hasil unduhan'
+          Expand-Archive $zip $target
+          $app = Start-Process "$target/Tejo Card Studio.exe" -ArgumentList '--smoke' -PassThru
+          if (!$app.WaitForExit(120000)) { $app.Kill(); throw 'Timeout smoke unduhan' }
+          if ($app.ExitCode -ne 0) {throw "Smoke unduhan gagal $($app.ExitCode)"}
+          Write-Host "::notice::PASS unduh ulang, SHA256, ekstraksi dan smoke EXE. $actual"

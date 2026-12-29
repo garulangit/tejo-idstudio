@@ -1,0 +1,61 @@
+@if (u.s; as s) {
+  <div class="toolbar">
+    <b>{{ u.ready }} siap cetak · {{ u.done }} disetujui</b>
+    <span class="grow"></span>
+    <button [disabled]="u.busy" (click)="u.call('pause')">
+      {{ s.paused ? "Lanjutkan" : "Jeda" }} render
+    </button>
+    <button [disabled]="u.busy" (click)="u.call('retry')">Coba lagi</button>
+  </div>
+  @if (s.sim) {
+    <div class="hint">
+      Ekspor diblokir untuk proyek latihan. Buat proyek kamera asli dari Proyek
+      untuk memulai produksi.
+    </div>
+  } @else if (!u.info.impact || u.flagged) {
+    <div class="hint warning">
+      <tj-icon name="warn" />
+      @if (!u.info.impact) {
+        <span
+          >Board tertahan. Pasang Impact reguler berlisensi, buka ulang dan coba
+          lagi.</span
+        >
+      } @else {
+        <span
+          >Periksa hasil gagal. Untuk resolusi rendah, kurangi zoom atau ambil
+          ulang di Foto.</span
+        >
+      }
+      <button (click)="u.go('Tinjau')">Buka Tinjau</button>
+    </div>
+  }
+  <tj-crew />
+  <div class="toolbar">
+    @if (u.exporting) {
+      <span>Menyiapkan ZIP {{ u.completed }} / {{ u.target }}</span>
+      <progress
+        aria-label="Progres ZIP"
+        [value]="u.completed"
+        [max]="u.target"
+      ></progress>
+      <button (click)="u.cancel()">Batalkan ZIP</button>
+    } @else {
+      <select aria-label="Cakupan ekspor" [(ngModel)]="u.scope">
+        <option value="all">Semua siap</option>
+        <option value="changed">Revisi berubah</option>
+        <option value="selected">Terpilih ({{ u.selection.length }})</option>
+      </select>
+      <button (click)="u.call('show')">
+        <tj-icon name="folder" />Buka folder
+      </button>
+      <span class="grow"></span>
+      <button
+        class="primary"
+        [disabled]="s.sim || !u.ready || u.busy"
+        (click)="u.send()"
+      >
+        <tj-icon name="print" />Buat ZIP percetakan
+      </button>
+    }
+  </div>
+}

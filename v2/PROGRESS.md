@@ -35,3 +35,7 @@ Pilih simbol lengkung dan lensa setelah inspeksi tiga sketsa. Tujuh ukuran ICO d
 ## 2.1 fase 3 · Tinjau revisi tanpa presensi dan pulihkan kandidat · dari aeda116
 
 Tiga regresi awal direproduksi lalu 25 tes lulus. Ruff lulus. Reimport 120, 255, 600, 600 dan campuran 400 simulator + 150 merge + 50 manual lulus. Render penuh berjalan. Lanjutkan UI dan uji lintas lapisan.
+
+## 2.1 fase 4 · Lima tahap kerja, kamera, tinjauan dan produksi · dari a64fcba
+
+Build, lint, 25 unittest, 7 integrasi (bagian dari 25) dan uji preferensi lulus. Perbaiki pemuatan ulang dua proof setelah rotasi satu desain. Playwright 1093×614 lulus termasuk pemulihan. Build perantara aeda116 lulus di Windows dan Linux. Perlu verifikasi semua viewport serta unduh ulang ZIP di CI.

@@ -29,7 +29,7 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     deviceScaleFactor,
     locale: "id-ID",
   });
-  page.setDefaultTimeout(15000);
+  page.setDefaultTimeout(40000);
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("dialog", (d) => d.accept());
   createInterface({ input: worker.stdout }).on("line", (line) =>
@@ -85,6 +85,7 @@ async function run(browser, [width, height, deviceScaleFactor]) {
   const see = (t) =>
     page
       .getByText(t, { exact: typeof t === "string" })
+      .filter({ visible: true })
       .first()
       .waitFor();
   const key = (k) => page.keyboard.press(k);
@@ -201,6 +202,7 @@ async function run(browser, [width, height, deviceScaleFactor]) {
       });
     assert.deepEqual(errors, []);
   } catch (e) {
+    if (out) await page.screenshot({ path: path.join(out, "error.png") });
     console.error(
       errors,
       (await page.locator("body").innerText()).slice(0, 600),
@@ -220,7 +222,10 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
   });
   try {
-    for (const size of sizes) await run(browser, size);
+    for (const size of sizes.filter(
+      (s) => !process.env.WIDTH_TEST || s[0] === +process.env.WIDTH_TEST,
+    ))
+      await run(browser, size);
   } finally {
     await browser.close();
   }

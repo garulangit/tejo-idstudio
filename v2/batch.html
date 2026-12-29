@@ -1,0 +1,118 @@
+@let merge = u.tab === "Foto";
+@let current = u.showingRows;
+<div class="toolbar">
+  <h2>{{ merge ? "Photo Merge" : "Impor master" }}</h2>
+  @if (current) {
+    <span
+      >{{ u.rows.length }} baris · {{ u.valid }} valid · {{ u.invalid }} perlu
+      koreksi</span
+    >
+  }
+  <span class="grow"></span>
+  <button
+    [class.primary]="!current"
+    [disabled]="u.running || u.busy"
+    (click)="u.inspect(merge)"
+  >
+    {{ merge ? "Pilih daftar dan folder foto" : "Pilih daftar" }}
+  </button>
+  @if (current) {
+    <button [disabled]="u.running || u.busy" (click)="u.closeBatch()">
+      {{ merge ? "Tutup daftar" : "Kembali ke kru" }}
+    </button>
+  }
+</div>
+@if (current) {
+  <div class="tablePane">
+    <table>
+      <thead>
+        <tr>
+          <th>Baris</th>
+          @if (merge) {
+            <th>Foto</th>
+          }
+          <th>NIK</th>
+          <th>Nama</th>
+          <th>Jabatan</th>
+          <th>Operator</th>
+          <th>Hasil validasi</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (r of u.rows.slice(u.page * 30, u.page * 30 + 30); track r.line) {
+          <tr>
+            <td>{{ r.line }}</td>
+            @if (merge) {
+              <td>
+                @if (r.thumb) {
+                  <img
+                    width="48"
+                    height="56"
+                    [src]="'data:image/jpeg;base64,' + r.thumb"
+                    [alt]="'Foto ' + r.n"
+                  />
+                }
+              </td>
+            }
+            <td>
+              <b>{{ r.n }}</b>
+            </td>
+            <td>{{ r.d?.[1] }}</td>
+            <td>{{ r.d?.[2] }}</td>
+            <td>{{ r.d?.[3] }}</td>
+            <td [class.warning]="r.error">
+              {{ r.error || (r.done ? "Tersimpan" : "Valid") }}
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div class="toolbar">
+    <button
+      class="primary"
+      [disabled]="!u.running && (!u.valid || u.busy)"
+      (click)="u.process()"
+    >
+      {{
+        u.running ? "Jeda" : u.processed ? "Lanjutkan" : "Proses semua valid"
+      }}
+      · {{ u.valid }}
+    </button>
+    <button [disabled]="u.busy || u.running" (click)="u.call('corrections')">
+      Unduh koreksi
+    </button>
+    <span>{{ u.processed }} tersimpan</span>
+    <span class="grow"></span>
+    <button
+      aria-label="Baris sebelumnya"
+      [disabled]="!u.page"
+      (click)="u.page = u.page - 1"
+    >
+      <tj-icon name="back" />
+    </button>
+    {{ u.page + 1 }} / {{ u.pages(u.rows.length) }}
+    <button
+      aria-label="Baris berikutnya"
+      [disabled]="(u.page + 1) * 30 >= u.rows.length"
+      (click)="u.page = u.page + 1"
+    >
+      <tj-icon name="next" />
+    </button>
+  </div>
+} @else {
+  <section class="scroll">
+    <h2>Pasangkan foto dengan NIK</h2>
+    <p>
+      Pilih CSV atau XLSX, lalu folder sumber foto. Gunakan PhotoPath untuk
+      berkas tertentu atau nama berkas yang sama dengan NIK. Kolom Posisi dibaca
+      sebagai Jabatan.
+    </p>
+    <p>
+      Periksa thumbnail sebelum memproses. Anda dapat menjeda dan melanjutkan
+      daftar yang sama. Photo Merge tidak mencatat presensi.
+    </p>
+    <p>Jika hanya memuat master tanpa foto, gunakan Data Kru.</p>
+  </section>
+}
+<tj-formats />

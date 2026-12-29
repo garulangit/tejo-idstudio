@@ -277,8 +277,6 @@ app
     });
     await win.loadFile("index.html");
     if (smoke) {
-      if (app.isPackaged && !(await rpc("info")).canon)
-        throw Error("Bridge Canon hilang");
       for (let i = 0; i < 100; i++) {
         if (
           await win.webContents.executeJavaScript(
@@ -289,6 +287,14 @@ app
         if (i === 99) throw Error("UI gagal");
         await new Promise((r) => setTimeout(r, 150));
       }
+      if (app.isPackaged && !(await rpc("info")).canon)
+        throw Error("Bridge Canon hilang");
+      if (
+        !(await win.webContents.executeJavaScript(
+          "document.title.includes('Tejo Card Studio') && document.querySelectorAll('nav .stop').length === 5 && document.querySelector('.brand img').naturalWidth > 0",
+        ))
+      )
+        throw Error("Navigasi atau identitas tidak termuat");
       const temp = app.getPath("userData"),
         { root } = await rpc("create", {
           folder: temp,
@@ -303,8 +309,22 @@ app
       if (result.images.length !== 2) throw Error("Preview");
       await rpc("finish", { token: result.token });
       await rpc("tick");
+      await rpc("create", { folder: temp, name: "Kontrol", sim: true });
       const { state } = await rpc("open", { folder: root });
       if (state.crew[0][1] !== "Simulasi") throw Error("Render gagal");
+      const review = await rpc("select", {
+        n: d[0],
+        retake: true,
+        review: true,
+      });
+      if (
+        !review.result.photo ||
+        review.result.thumbs.length !== 1 ||
+        review.result.history.length !== 1
+      )
+        throw Error("Riwayat gagal");
+      await rpc("revision", { id: review.result.history[0] });
+      await rpc("finish");
       console.log("PASS desktop");
       app.exit(0);
     }

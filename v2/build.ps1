@@ -26,7 +26,17 @@ if ($exe.VersionInfo.ProductName -ne 'Tejo Card Studio' -or $exe.VersionInfo.Pro
 Add-Type -AssemblyName System.Drawing
 $icon=[System.Drawing.Icon]::ExtractAssociatedIcon($exe.FullName)
 if (!$icon){throw 'Ikon EXE tidak ada'}
-$icon.ToBitmap().Save("$PWD/release/icon.png",[System.Drawing.Imaging.ImageFormat]::Png)
+$bmp=$icon.ToBitmap()
+$yellow=0
+for($x=0;$x -lt $bmp.Width;$x++){
+  for($y=0;$y -lt $bmp.Height;$y++){
+    $pixel=$bmp.GetPixel($x,$y)
+    if($pixel.R -gt 220 -and $pixel.G -gt 155 -and $pixel.B -lt 115){$yellow++}
+  }
+}
+if (!$yellow){throw 'Ikon EXE tidak memuat aksen Tejo'}
+$bmp.Save("$PWD/release/icon.png",[System.Drawing.Imaging.ImageFormat]::Png)
+$bmp.Dispose()
 $icon.Dispose()
 $p=Start-Process -FilePath "$tmp/Tejo Card Studio.exe" -ArgumentList '--smoke' -PassThru -RedirectStandardOutput "$tmp/out.log" -RedirectStandardError "$tmp/err.log"
 if(!$p.WaitForExit(120000)){$p.Kill();throw 'Timeout desktop'}
