@@ -44,7 +44,7 @@ def snapshot(s, ids, formats, duplex=False, partial=False, back_raster=False):
             continue
         require(eligible(p), "Ada hasil yang perlu ditinjau ulang.")
         r = s.one(
-            """select j.path_rel,j.file_sha256,j.input_hash,a.*,c.sha256 from job j join approval a on j.approval_id=a.id join capture c on a.capture_id=c.id where j.id=? and a.revoked_utc is null""",
+            """select j.kind,j.path_rel,j.file_sha256,j.input_hash,a.*,c.sha256 from job j join approval a on j.approval_id=a.id join capture c on a.capture_id=c.id where j.id=? and a.revoked_utc is null""",
             p["job"],
         )
         person = json.loads(r["identity_json"])
@@ -55,6 +55,8 @@ def snapshot(s, ids, formats, duplex=False, partial=False, back_raster=False):
             and person["demo"] == s.demo
             and person["engine"] == ENGINE
         )
+        if r["kind"].startswith("board:"):
+            person["template"] = int(r["kind"].split(":")[1])
         payload = {
             "identity": person,
             "crops": json.loads(r["crops_json"]),

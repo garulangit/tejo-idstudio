@@ -9,6 +9,10 @@ from fontTools.pens.boundsPen import BoundsPen
 ROOT=Path(__file__).resolve().parent
 M=json.loads((ROOT/'mapping.json').read_text(encoding='utf-8'))
 
+LEGACY_BOARD=M['templates']['board']
+M['templates']['board']=json.loads((ROOT/'board-v11.json').read_text(encoding='utf-8'))
+M['version']='1.1.0'
+
 def source(spec):
     path=ROOT/spec['path']
     if hashlib.sha256(path.read_bytes()).hexdigest()!=spec['sha256']:

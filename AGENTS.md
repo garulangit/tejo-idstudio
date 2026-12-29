@@ -1,7 +1,7 @@
 # Aturan kerja TJ ID Studio
 
 - Gunakan bahasa Indonesia untuk UI, laporan dan panduan. Nama aplikasi TJ ID Studio, repo garulangit/tejo-idstudio, entry point desktop app/main.py. Baca MASTER_PROMPT.md, PROGRESS.md dan docs sebelum mengubah kode.
-- Awal baru berbasis main yang memuat kit. Periksa HEAD dan remote. Jika platform menyiapkan branch kerja dari main, pertahankan. Lanjutan harus mewarisi perubahan terakhir pada branch yang sama. Jangan reset, force-push, hapus pekerjaan orang lain, merge sendiri, buat release publik atau memasang aplikasi pada PC pengguna.
+- Basis Desktop v1.1 adalah tip work, PR ke work. Periksa HEAD dan remote. Jika platform menyiapkan branch kerja dari main, pertahankan. Lanjutan harus mewarisi perubahan terakhir pada branch yang sama. Jangan reset, force-push, hapus pekerjaan orang lain, merge sendiri, buat release publik atau memasang aplikasi pada PC pengguna.
 - Pemotretan lokal melalui Canon EOS Utility dan folder terpantau. Tidak ada login karyawan, server LAN, akun cloud, dual monitor, countdown, iklan, telemetri atau pengenalan wajah. Mode simulasi menggunakan ruang data terpisah. Jangan pakai foto asli untuk CI.
 - Jaga PDF kosong, font dan mapping bawaan. Buat salinan berversi untuk kalibrasi. Cegah pertukaran identitas, pertahankan NIK string, jangan putuskan identitas dari urutan file. Aturan detail ada di docs/05-Kamera.md.
 - Kerjakan solusi fungsional dan tes dalam setiap fase. Jangan berhenti di scaffolding, TODO, screenshot atau dokumentasi saja. Jika ada masalah, reproduksi, buat tes gagal dahulu jika mungkin, perbaiki penyebab, tes ulang dan tulis buktinya. Jangan lemahkan assertion, skip suite, mengubah ekspektasi agar hijau, menggunakan passWithNoTests, atau mengarang output Windows.

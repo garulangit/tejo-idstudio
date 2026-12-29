@@ -33,14 +33,18 @@ def validate(person):
 class People:
     def roster(self):
         return self.rows(
-            """select e.*,a.id aid,a.queue_no,a.arrived_utc,a.state,
+            """select e.*,a.id aid,a.queue_no,a.arrived_utc,a.state,ap.approved_utc,
+   (select day from session ss join attendance aa on aa.id=ss.attendance_id where ss.id=ap.session_id) photo_day,
+   exists(select 1 from shipped where job_id=j.id) shipped,
+   case when j.kind like 'board:%' then cast(substr(j.kind,7) as integer) else json_extract(ap.identity_json,'$.template') end board_version,
    j.state output,j.id job,j.error_code,ap.id approval,
    case when ap.id is not null and (json_extract(ap.identity_json,'$.revision')!=e.revision
     or exists(select 1 from attendance r join settings st on st.key='retake_'||r.id where r.employee_id=e.id)
-    or json_extract(ap.identity_json,'$.template')!=(select max(id) from templates)) then 1 else 0 end stale
+    or (case when j.kind like 'board:%' then cast(substr(j.kind,7) as integer) else json_extract(ap.identity_json,'$.template') end not in
+   ((select max(id) from templates),coalesce((select cast(value as integer) from settings where key='previous_board'),-1)))) then 1 else 0 end stale
    from employee e left join attendance a on e.id=a.employee_id and day=?
    left join approval ap on json_extract(ap.identity_json,'$.id')=e.id and ap.revoked_utc is null
-   left join job j on j.approval_id=ap.id
+   left join job j on j.rowid=(select max(rowid) from job where approval_id=ap.id)
    order by a.queue_no is null,a.queue_no,e.nik""",
             day(),
         )

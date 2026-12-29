@@ -63,3 +63,4 @@ Backups/
 data/
 runtime/
 evidence/
+!renderer/Templates/IDBoard-v11.pdf

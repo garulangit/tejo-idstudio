@@ -152,6 +152,8 @@ def previews(payload, data):
 
 def calibrated(settings):
     m = copy.deepcopy(rr.M)
+    if settings["templates"]["board"]["sha256"] == rr.LEGACY_BOARD["sha256"]:
+        m["templates"]["board"] = copy.deepcopy(rr.LEGACY_BOARD)
     for kind in KINDS:
         t = m["templates"][kind]
         src = settings["templates"][kind]
@@ -232,6 +234,68 @@ class Design:
             )
             self.log("template", version + 1, "Kalibrasi")
         return result
+
+    def upgrade_board(self, version):
+        t = self.template()
+        require(not self.session() and version == t["version"])
+        m = t["mapping"]
+        require(m["templates"]["board"]["sha256"] == rr.LEGACY_BOARD["sha256"])
+        m["templates"]["board"] = rr.M["templates"]["board"]
+        self.db.execute("insert into templates(data,created) values(?,?)", (canonical(m), now()))
+        self.db.execute(
+            "insert or replace into settings values('previous_board',?)", (str(version),)
+        )
+        self.log("template", version + 1, "Board 1.1 untuk pekerjaan baru")
+
+    def board_revision(self, job, token=None):
+        r = self.one(
+            """select a.*,j.id jid from approval a join job j on a.id=j.approval_id
+         where j.id=? and j.state='ready' and a.revoked_utc is null and
+         j.rowid=(select max(rowid) from job where approval_id=a.id)""",
+            job,
+        )
+        require(r and not self.session(), "Selesaikan sesi dan periksa hasil terbaru.")
+        p = json.loads(r["identity_json"])
+        t = self.template()
+        require(
+            self.one(
+                "select id from employee where id=? and revision=? and active=1",
+                p["id"],
+                p["revision"],
+            )
+        )
+        require(
+            self.template(p["template"])["mapping"]["templates"]["front"]
+            == t["mapping"]["templates"]["front"],
+            "Kalibrasi kartu berubah. Tinjau kedua desain.",
+        )
+        p["template"] = t["version"]
+        payload = {"identity": p, "crops": json.loads(r["crops_json"]), "mapping": t["mapping"]}
+        fingerprint = digest(canonical(payload).encode())
+        key = "proof_" + job
+        if not token:
+            doc, _ = render_one(payload, self.source(r["capture_id"]), "board")
+            with doc:
+                image = base64.b64encode(doc[0].get_pixmap(dpi=125).tobytes("png")).decode()
+            nonce = uid()
+            self.db.execute(
+                "insert or replace into settings values(?,?)", (key, nonce + fingerprint)
+            )
+            return {
+                "image": "data:image/png;base64," + image,
+                "token": nonce,
+                "version": t["version"],
+            }
+        require(self.setting(key) == token + fingerprint)
+        self.source(r["capture_id"])
+        self.db.execute("delete from settings where key=?", (key,))
+        new = uid()
+        self.db.execute(
+            "insert into job(id,approval_id,input_hash,kind,state) values(?,?,?,?,'queued')",
+            (new, r["id"], fingerprint, "board:" + str(t["version"]) + ":" + new),
+        )
+        self.log("employee", p["id"], "Revisi Board v" + str(t["version"]), new)
+        return new
 
     def suggest(self, id):
         return suggest(self.source(id))

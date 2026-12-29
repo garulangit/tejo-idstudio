@@ -47,6 +47,8 @@ class Studio(Tasks, Production, Design, Camera, People, Store):
     def state(self):
         return dict(
             super().state(),
+            templateVersion=self.template()["version"],
+            boardEdition=self.template()["mapping"]["templates"]["board"].get("revision", "1.0"),
             impact=IMPACT.is_file(),
             people=self.roster(),
             **self.camera_state(),
@@ -67,6 +69,8 @@ class Studio(Tasks, Production, Design, Camera, People, Store):
             **{
                 k: getattr(self, k)
                 for k in [
+                    "upgrade_board",
+                    "board_revision",
                     "folder",
                     "recap",
                     "schedule",
@@ -111,6 +115,7 @@ class Studio(Tasks, Production, Design, Camera, People, Store):
                 return saved["value"]
             result = actions[action](**data)
             if action not in (
+                "board_revision",
                 "state",
                 "gallery",
                 "template",

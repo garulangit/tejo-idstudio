@@ -1,0 +1,129 @@
+{
+  "path": "Templates/IDBoard-v11.pdf",
+  "sha256": "c734f40a69428e56729b7dfec8b5361a1f5a99daea8643b34e00a4c8b0f5abf4",
+  "page_index": 0,
+  "rotation": 0,
+  "media_pdf_xyxy": [
+    -1.0,
+    -1.0,
+    540.1496,
+    367.16791
+  ],
+  "size_pt": [
+    541.1496,
+    368.16791
+  ],
+  "size_mm": [
+    190.90555,
+    129.88146
+  ],
+  "pymupdf_300dpi_px": [
+    2255,
+    1535
+  ],
+  "bleed_box_explicit": false,
+  "trim_equals_media": true,
+  "photo": {
+    "frame_centerline": [
+      40.0203,
+      111.9803,
+      110.6144,
+      148.9729
+    ],
+    "stroke_pt": 2.8346,
+    "stroke_cmyk": [
+      0.9529,
+      0.6745,
+      1,
+      0.5922
+    ],
+    "draw_frame": true,
+    "inner": [
+      41.4376,
+      113.3976,
+      107.7798,
+      146.1383
+    ],
+    "suggested_min_px_300dpi": [
+      450,
+      609
+    ],
+    "fit": "cover",
+    "matte": "#FFFFFF",
+    "gravity_default": [
+      0.5,
+      0.5
+    ],
+    "rotation_deg": 0
+  },
+  "mode": "overlay",
+  "fields": [
+    {
+      "key": "name",
+      "prefix": "",
+      "uppercase": true,
+      "safe_box": [
+        167,
+        111.5,
+        348.85675,
+        57.0
+      ],
+      "center_x": 341.42838,
+      "baseline_y": 157.0827,
+      "font_key": "impact",
+      "size_pt": 36,
+      "min_pt": 18,
+      "scale_x": 0.9946,
+      "tracking_pt": 0,
+      "align": "center_advance",
+      "cmyk": [
+        0.8078,
+        0.7804,
+        0.7529,
+        0.5647
+      ],
+      "screen_hex": "#272526",
+      "sample_ink_box": [
+        286.16667,
+        128.58333,
+        110.58333,
+        29.16667
+      ],
+      "sample_origin_x": 284.7123
+    },
+    {
+      "key": "position",
+      "prefix": "",
+      "uppercase": true,
+      "safe_box": [
+        167,
+        190,
+        347.29354,
+        84.5
+      ],
+      "center_x": 340.64677,
+      "baseline_y": 251.1535,
+      "font_key": "impact",
+      "size_pt": 48,
+      "min_pt": 18,
+      "scale_x": 0.9946,
+      "tracking_pt": 0,
+      "align": "center_advance",
+      "cmyk": [
+        0.8078,
+        0.7804,
+        0.7529,
+        0.5647
+      ],
+      "screen_hex": "#272526",
+      "sample_ink_box": [
+        255.33333,
+        213.16667,
+        170.58334,
+        38.83333
+      ],
+      "sample_origin_x": 253.4243
+    }
+  ],
+  "revision": "1.1"
+}

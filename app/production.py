@@ -50,7 +50,17 @@ def render_job(work):
     stage = root / "Production" / ("." + uid() + ".part")
     stage.mkdir()
     hashes = {}
-    for kind in KINDS:
+    if "front" in work:
+        prior = work["front"]
+        folder = (root / prior["path_rel"]).resolve()
+        require(folder.parent == root / "Production")
+        for ext in EXT:
+            name = "front." + ext
+            raw = (folder / name).read_bytes()
+            hashes[name] = digest(raw)
+            require(hashes[name] == json.loads(prior["file_sha256"])[name])
+            atomic(stage / name, raw)
+    for kind in ("board",) if "front" in work else KINDS:
         doc, _ppi = render_one(payload, data, kind)
         with doc:
             pdf = doc.tobytes(garbage=3, deflate=True)
@@ -80,12 +90,19 @@ def render_job(work):
 class Production:
     def claim(self):
         with self.tx():
-            j = self.one("""select j.id,j.input_hash,a.*,c.original_rel from job j join approval a on a.id=j.approval_id
+            j = self.one("""select j.id,j.input_hash,j.kind,j.approval_id,a.*,c.original_rel from job j join approval a on a.id=j.approval_id
    join capture c on c.id=a.capture_id where j.state='queued' order by j.rowid limit 1""")
             if not j:
                 return
             id = j["id"]
             p = json.loads(j["identity_json"])
+            extra = {}
+            if j["kind"].startswith("board:"):
+                p["template"] = int(j["kind"].split(":")[1])
+                extra["front"] = self.one(
+                    "select path_rel,file_sha256 from job where approval_id=? and kind='pair' and state='ready'",
+                    j["approval_id"],
+                )
             t = self.template(p["template"])
             payload = {"identity": p, "crops": json.loads(j["crops_json"]), "mapping": t["mapping"]}
             if (
@@ -105,6 +122,7 @@ class Production:
                 return
             self.db.execute("update job set state='working' where id=?", (id,))
             return {
+                **extra,
                 "root": str(self.root),
                 "id": id,
                 "payload": payload,

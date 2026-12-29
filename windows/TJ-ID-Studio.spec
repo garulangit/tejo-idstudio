@@ -9,7 +9,7 @@ assets = [
     for path in [
         "tools/schema.sql", "sample-data/Master_Karyawan.xlsx", "renderer/mapping.json",
         "renderer/Templates/IDCard_Front.pdf", "renderer/Templates/IDCard_Back.pdf",
-        "renderer/Templates/IDBoard.pdf", "renderer/Templates/Fonts/Oswald/OFL.txt",
+        "renderer/Templates/IDBoard.pdf", "renderer/Templates/IDBoard-v11.pdf", "renderer/board-v11.json", "renderer/Templates/Fonts/Oswald/OFL.txt",
         "renderer/Templates/Fonts/Oswald/Oswald_700Bold.ttf", "renderer/Templates/Fonts/Poppins/OFL.txt",
         "renderer/Templates/Fonts/Poppins/Poppins_400Regular.ttf",
         "renderer/Templates/Fonts/Poppins/Poppins_700Bold.ttf",

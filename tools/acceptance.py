@@ -27,8 +27,11 @@ from tools.simulate import chart
 
 def camera(s, i, count, redo=False):
     with s.tx():
-        s.queue(i, "called")
-        sid = s.start(i, 1)
+        ticket = s.one("select id from attendance where employee_id=? order by id desc limit 1", i)[
+            "id"
+        ]
+        s.queue(ticket, "called")
+        sid = s.start(ticket, 1)
         for n in range(3):
             marker = i + count * n + int(redo) * count * 3
             raw = chart(marker)
@@ -45,7 +48,7 @@ def camera(s, i, count, redo=False):
         return job
 
 
-def batch(s, n):
+def load_master(s):
     batch = s.call(
         "preview_import",
         {
@@ -57,7 +60,25 @@ def batch(s, n):
     )
     require(len(batch["rows"]) == 600)
     s.call("commit_import", {"id": batch["id"]}, uid())
+
+
+def batch(s, n):
+    load_master(s)
     s.call("checkin", {"ids": list(range(1, n + 1))}, uid())
+    shoot(s, n, 1, n, True)
+    check_totals(s, n, 1)
+
+
+def check_totals(s, n, redo):
+    people = s.roster()
+    require(sum(bool(p["approval"]) for p in people) == n)
+    require(sum(not p["approval"] for p in people) == 600 - n)
+    require(s.one("select count(*) n from approval where revoked_utc is null")["n"] == n)
+    require(s.one("select count(*) n from job where state='ready'")["n"] == n + redo)
+    print(f"{n} unik, {600 - n} belum foto, {redo} ulang", flush=True)
+
+
+def shoot(s, n, start, end, redo=False):
     tasks = {}
 
     def collect():
@@ -67,9 +88,9 @@ def batch(s, n):
     with ProcessPoolExecutor(
         max_workers=3, mp_context=multiprocessing.get_context("spawn")
     ) as pool:
-        for i in range(1, n + 2):
+        for i in [*range(start, end + 1), *([n + 1] if redo else [])]:
             if i > n:
-                require(s.one("select count(*) n from capture")["n"] == n * 3)
+                require(s.one("select count(*) n from capture")["n"] == end * 3)
                 with s.tx():
                     s.retake(1, "Uji ulang")
             job = camera(s, 1 if i > n else i, n, i > n)
@@ -82,8 +103,56 @@ def batch(s, n):
                 print(i, flush=True)
         while tasks:
             collect()
-    require(s.one("select count(*) n from approval where revoked_utc is null")["n"] == n)
-    require(s.one("select count(*) n from job where state='ready'")["n"] == n + 1)
+
+
+def first_day(root):
+    from unittest.mock import patch
+
+    with (
+        patch("app.core.day", return_value="2026-01-01"),
+        patch("app.people.day", return_value="2026-01-01"),
+        patch("app.capture.day", return_value="2026-01-01"),
+    ):
+        s = Studio(root, True)
+        try:
+            load_master(s)
+            s.call("checkin", {"ids": list(range(1, 121))}, uid())
+            shoot(s, 600, 1, 120)
+            check_totals(s, 120, 0)
+        finally:
+            s.close()
+
+
+def multiday(root, report, full):
+    child = multiprocessing.get_context("spawn").Process(target=first_day, args=(root,))
+    child.start()
+    child.join()
+    require(child.exitcode == 0)
+    from unittest.mock import patch
+
+    with (
+        patch("app.core.day", return_value="2026-01-02"),
+        patch("app.people.day", return_value="2026-01-02"),
+        patch("app.capture.day", return_value="2026-01-02"),
+    ):
+        s = Studio(root, True)
+        try:
+            check_totals(s, 120, 0)
+            require(not any(p["aid"] for p in s.roster()))
+            originals = {r["id"]: r["sha256"] for r in s.rows("select id,sha256 from capture")}
+            require(len(originals) == 360)
+            s.call("checkin", {"ids": list(range(121, 256))}, uid())
+            require(s.roster()[0]["queue_no"] == 1)
+            shoot(s, 600, 121, 255, True)
+            check_totals(s, 255, 1)
+            require(all(digest(s.source(i)) == h for i, h in originals.items()))
+            s.call("checkin", {"ids": list(range(256, 601))}, uid())
+            shoot(s, 600, 256, 600)
+            check_totals(s, 600, 1)
+            report["unique"] = [120, 255, 600]
+            verify_batch(s, 600, report, full)
+        finally:
+            s.close()
 
 
 def check_markers(directory, n):
@@ -112,7 +181,13 @@ def verify_batch(s, n, report, full_backup=False):
     counts = inspect(s.db)
     require(
         counts
-        == {"employee": 600, "attendance": n, "capture": n * 3 + 3, "approval": n + 1, "job": n + 1}
+        == {
+            "employee": 600,
+            "attendance": n + int("unique" in report),
+            "capture": n * 3 + 3,
+            "approval": n + 1,
+            "job": n + 1,
+        }
     )
     for p in s.rows(
         """select a.identity_json,c.sha256,c.id from approval a join capture c on c.id=a.capture_id where revoked_utc is null"""
@@ -207,12 +282,15 @@ def main():
             subprocess.run(cmd, cwd=ROOT, check=True)
             report[label] = "PASS"
         with tempfile.TemporaryDirectory(prefix="tj-qa-") as temp:
-            s = Studio(Path(temp) / "Uji - Beban", True)
-            try:
-                batch(s, args.synthetic)
-                verify_batch(s, args.synthetic, report, args.full_backup)
-            finally:
-                s.close()
+            if args.synthetic == 600:
+                multiday(Path(temp) / "Uji - Beban", report, args.full_backup)
+            else:
+                s = Studio(Path(temp) / "Uji - Beban", True)
+                try:
+                    batch(s, args.synthetic)
+                    verify_batch(s, args.synthetic, report, args.full_backup)
+                finally:
+                    s.close()
         report["status"] = "PASS"
     finally:
         report["seconds"] = round(time.monotonic() - t, 2)

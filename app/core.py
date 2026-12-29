@@ -135,7 +135,7 @@ def check_db(db):
 
 def migrate(db, root):
     version = db.execute("pragma user_version").fetchone()[0]
-    require(version <= 1, "Perbarui aplikasi sebelum membuka kegiatan.")
+    require(version <= 2, "Perbarui aplikasi sebelum membuka kegiatan.")
     if version == 0:
         if db.execute("select 1 from sqlite_master where type='table'").fetchone():
             with closing(sqlite3.connect(root / "Backups" / f"{uid()}.db")) as old:
@@ -155,6 +155,20 @@ def migrate(db, root):
   PRAGMA user_version=1;
   COMMIT;"""
         )
+
+    if version == 1:
+        from .backup import backup
+
+        backup(root, root / "Backups", uid())
+    if version < 2:
+        db.executescript("""
+        BEGIN IMMEDIATE;
+        CREATE TABLE drafts(sid TEXT PRIMARY KEY REFERENCES session, capture_id TEXT REFERENCES capture, crops TEXT, pinned INTEGER, revision INTEGER);
+        CREATE TABLE shipped(job_id TEXT REFERENCES job, task_id TEXT REFERENCES tasks, sha TEXT, PRIMARY KEY(job_id,task_id));
+        CREATE UNIQUE INDEX one_open ON session((1)) WHERE closed_utc IS NULL;
+        CREATE INDEX job_approval ON job(approval_id);
+        PRAGMA user_version=2;
+        COMMIT;""")
 
 
 class Store:
@@ -244,6 +258,7 @@ class Store:
         return {
             "free": min(probe(self.root / f) for f in FOLDERS),
             "templates": 3,
+            "board": rr.M["templates"]["board"]["sha256"],
             "incoming": str(self.root / "Incoming"),
             "backup": str(self.root / "Backups"),
         }

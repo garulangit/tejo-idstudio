@@ -14,7 +14,8 @@ from tempfile import TemporaryDirectory
 from .core import BASE, canonical, check_db, checksum, require, uid
 from .production import EXT, KINDS
 
-ASSETS = ["renderer/mapping.json"] + [
+NEW = {"renderer/board-v11.json", "renderer/Templates/IDBoard-v11.pdf"}
+ASSETS = ["renderer/mapping.json", "renderer/board-v11.json"] + [
     p.relative_to(BASE).as_posix()
     for p in (BASE / "renderer/Templates").rglob("*")
     if p.is_file() and p.suffix in (".pdf", ".ttf", ".txt")
@@ -44,7 +45,7 @@ def references(db):
 def inspect(db):
     check_db(db)
     require(
-        db.execute("pragma user_version").fetchone()[0] == 1,
+        db.execute("pragma user_version").fetchone()[0] in (1, 2),
         "Versi skema tidak didukung.",
     )
     require(
@@ -160,7 +161,18 @@ def restore(archive, dest, demo):
         )
         refs = dict(references(db))
         require(
-            set(m["sha"]) == set(refs) | set(ASSETS) | {DB}
+            set(m["sha"])
+            == set(refs)
+            | (
+                set(ASSETS)
+                - (
+                    NEW
+                    if db.execute("pragma user_version").fetchone()[0] == 1
+                    and not NEW.intersection(names)
+                    else set()
+                )
+            )
+            | {DB}
             and all(m["sha"][p] == v for p, v in refs.items()),
             "Arsip tidak lengkap.",
         )
