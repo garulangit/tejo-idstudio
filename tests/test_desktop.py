@@ -51,3 +51,67 @@ def test_upgrade(tmp_path):
         == 1
     )
     s.close()
+
+
+def test_resume_and_stale(tmp_path, monkeypatch):
+    from app.core import day
+    from app.design import DEFAULT, KINDS
+    from app.main import Hub
+
+    pointer = tmp_path / "last"
+    h = Hub(tmp_path / "base")
+    h.remember(pointer)
+    h.dispatch("open", {"data": {"demo": True, "name": "Kru"}})
+    s = h.studio
+    for nik in ("001", "002"):
+        s.save({"nik": nik, "name": "Nama", "position": "Kru", "operator": "AMI"})
+    action = {"id": 1, "revision": 1, "date": day(), "begin": True}
+    assert s.call("arrive", action, "once") == s.call("arrive", action, "once") == 1
+    sid = s.session()["id"]
+    id = s.call("manual", {"sid": sid}, uid())
+    rev = s.session()["revision"]
+    crops = {key: dict(DEFAULT, zoom=1.2) for key in KINDS}
+    assert (
+        s.call(
+            "draft",
+            {"id": id, "sid": sid, "version": 0, "revision": rev, "crops": crops, "pinned": True},
+            uid(),
+        )
+        == 1
+    )
+    s.call("arrive", dict(action, id=2, begin=False), uid())
+    assert s.session()["id"] == sid
+    h.close()
+    h = Hub(tmp_path / "base")
+    h.remember(pointer)
+    s = h.studio
+    assert (
+        s.session()["state"] == "interrupted"
+        and json.loads(s.camera_state()["draft"]["crops"]) == crops
+    )
+    s.call("session_action", {"sid": sid, "action": "resume"}, uid())
+    rev = s.session()["revision"]
+    proof = s.call(
+        "preview", {"id": id, "sid": sid, "crops": crops, "revision": rev, "version": 1}, uid()
+    )
+    approve = {
+        "id": id,
+        "sid": sid,
+        "token": proof["token"],
+        "nik": "001",
+        "confirmed": True,
+        "revision": rev,
+    }
+    s.call("manual", {"sid": sid}, uid())
+    with pytest.raises(ValueError):
+        s.call("approve", approve, uid())
+    monkeypatch.setattr("app.people.day", lambda: "2099-12-02")
+    monkeypatch.setattr("app.core.day", lambda: "2099-12-02")
+    assert s.state()["previous"][0]["nik"] == "002" and s.session()["id"] == sid
+    assert s.call("arrive", dict(action, id=2, begin=False, date="2099-12-02"), uid()) == 1
+    h.close()
+    (tmp_path / "base").rename(tmp_path / "moved")
+    h = Hub(tmp_path / "base")
+    h.remember(pointer)
+    assert h.problem and not h.studio and not (h.base / "Uji - Kru").exists()
+    h.close()

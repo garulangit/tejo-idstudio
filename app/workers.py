@@ -122,9 +122,9 @@ class Tasks:
         atomic(path, f.getvalue())
         return str(path)
 
-    def folder(self):
+    def folder(self, incoming=False):
         require(os.name == "nt", "Gunakan pengelola berkas lokal.")
-        os.startfile(str(self.root))
+        os.startfile(str(self.inbox if incoming else self.root))
 
     def run_task(self, pool):
         with self.tx():
@@ -171,6 +171,13 @@ class Tasks:
             )
         with self.tx():
             self.db.execute("update tasks set state=?,result=? where id=?", (state, result, id))
+            if state == "ready" and t["kind"] == "export":
+                path = self.workdir(id).with_name(id)
+                sha = (path / "SHA256.txt").read_text()
+                self.db.executemany(
+                    "insert or ignore into shipped values(?,?,?)",
+                    [(r["job"], id, sha) for r in data["rows"] if "job" in r],
+                )
             self.log("task", id, state)
         return True
 

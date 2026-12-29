@@ -65,6 +65,7 @@ def snapshot(s, ids, formats, duplex=False, partial=False, back_raster=False):
         require(digest(canonical(payload).encode()) == r["input_hash"])
         rows.append(
             {
+                "job": p["job"],
                 "approval": r["id"],
                 "person": person,
                 "path": r["path_rel"],

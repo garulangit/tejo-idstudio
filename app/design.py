@@ -5,6 +5,7 @@ import copy
 import json
 import math
 import os
+import time
 from io import BytesIO
 from pathlib import Path
 
@@ -232,6 +233,7 @@ class Design:
             self.db.execute(
                 "insert into templates(data,created) values(?,?)", (canonical(m), now())
             )
+            self.db.execute("delete from settings where key='previous_board'")
             self.log("template", version + 1, "Kalibrasi")
         return result
 
@@ -301,7 +303,9 @@ class Design:
         return suggest(self.source(id))
 
     def payload(self, sid, id, crops):
-        s = self.active(sid, "review")
+        s = self.session()
+        require(s.get("id") == sid and s["state"] in ("active", "review"))
+        require(not self.conflict(sid), "Periksa karantina sesi ini dahulu.")
         require(
             self.one(
                 "select id from capture where id=? and session_id=? and state='candidate'",
@@ -332,7 +336,16 @@ class Design:
         require(set(crops) == set(KINDS))
         return {"identity": p, "crops": crops, "mapping": t["mapping"]}, data
 
-    def preview(self, sid, id, crops):
+    def preview(self, sid, id, crops, revision=None, version=None):
+        if revision is not None:
+            self.scan()
+            d = self.one("select * from drafts where sid=?", sid)
+            require(
+                self.session().get("revision") == revision
+                and d.get("revision") == version
+                and d["capture_id"] == id
+                and json.loads(d["crops"]) == crops
+            )
         payload, data = self.payload(sid, id, crops)
         result = previews(payload, data)
         token = uid()
@@ -342,7 +355,7 @@ class Design:
         )
         return dict(result, token=token)
 
-    def approve(self, sid, id, token, nik, confirmed):
+    def approve(self, sid, id, token, nik, confirmed, revision=None):
         self.scan()
         r = self.one(
             "select * from reviews where session_id=? and capture_id=? and token=?",
@@ -358,6 +371,19 @@ class Design:
             "Identitas atau desain berubah.",
         )
         s = self.session()
+        if s["state"] == "active":
+            require(
+                revision == s["revision"]
+                and not self.problem
+                and time.monotonic() - self.quiet >= 1,
+                "Tunggu transfer selesai, lalu periksa foto kembali.",
+            )
+            self.db.execute("update session set state='review' where id=?", (sid,))
+            self.db.execute(
+                "update attendance set state='review' where id=?", (s["attendance_id"],)
+            )
+        self.scan()
+        require(not self.one("select id from capture where state='pending'"))
         require(
             self.one(
                 "select id from attendance where id=? and state='review'",

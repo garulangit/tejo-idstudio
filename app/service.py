@@ -51,6 +51,12 @@ class Studio(Tasks, Production, Design, Camera, People, Store):
             boardEdition=self.template()["mapping"]["templates"]["board"].get("revision", "1.0"),
             impact=IMPACT.is_file(),
             people=self.roster(),
+            previous=self.rows(
+                """select e.id,e.nik,e.name,e.revision,max(a.day) day from employee e join attendance a on a.employee_id=e.id
+            where a.day<? and e.active=1 and a.state in ('called','waiting','retake') and not exists(select 1 from attendance b where b.employee_id=e.id and b.day>a.day)
+            and not exists(select 1 from approval p where json_extract(p.identity_json,'$.id')=e.id and p.revoked_utc is null) group by e.id""",
+                super().state()["day"],
+            ),
             **self.camera_state(),
             **self.task_state(),
         )
@@ -69,6 +75,10 @@ class Studio(Tasks, Production, Design, Camera, People, Store):
             **{
                 k: getattr(self, k)
                 for k in [
+                    "arrive",
+                    "draft",
+                    "acknowledge",
+                    "transfer_test",
                     "upgrade_board",
                     "board_revision",
                     "folder",
@@ -116,6 +126,7 @@ class Studio(Tasks, Production, Design, Camera, People, Store):
             result = actions[action](**data)
             if action not in (
                 "board_revision",
+                "draft",
                 "state",
                 "gallery",
                 "template",

@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import json
 import os
 import secrets
 import socket
@@ -21,7 +22,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.core import BASE, Lock, day, local_root, probe, require, safe, uid
+from app.core import BASE, Lock, atomic, day, local_root, probe, require, safe, uid
 from app.service import Studio
 from app.smoke import smoke
 
@@ -29,6 +30,8 @@ from app.smoke import smoke
 class Hub:
     studio = None
     shutdown = None
+    pointer = None
+    problem = ""
 
     def __init__(self, base, backup=None, picker=None):
         self.backup = backup
@@ -42,6 +45,33 @@ class Hub:
         self.lock = Lock(self.base / ".lock")
         self.mutex = threading.RLock()
 
+    def remember(self, path):
+        self.pointer = path
+        if not path.is_file():
+            return
+        try:
+            last = json.loads(path.read_text(encoding="utf8"))
+            base = local_root(last["base"])
+            backup = local_root(last["backup"]) if last["backup"] else None
+            name = ("Uji - " if last["demo"] else "Kru - ") + safe(last["name"])
+            db = base / name / "DB/studio.db"
+            require(
+                db.is_file()
+                and db.stat().st_size
+                and db.resolve() == db
+                and (not backup or backup.is_dir())
+            )
+            require(not base.is_relative_to(BASE) and base.parent != base)
+            if base != self.base:
+                lock = Lock(base / ".lock")
+                self.lock.close()
+                self.lock = lock
+                self.base = base
+            self.backup = backup
+            self.dispatch("open", {"data": last})
+        except (ValueError, TypeError, KeyError, OSError, sqlite3.Error):
+            self.problem = "Kegiatan terakhir tidak dapat dibuka. Sambungkan drive, pilih kembali folder atau pulihkan cadangan ke kegiatan baru."
+
     def close(self):
         if self.studio:
             self.studio.close()
@@ -52,6 +82,10 @@ class Hub:
         with self.mutex:
             if action == "shutdown" and self.shutdown:
                 self.shutdown()
+                return True
+            if action == "forget":
+                require(self.pointer)
+                self.pointer.unlink(missing_ok=True)
                 return True
             if action == "pick":
                 require(self.picker and not self.studio, "Pilih lokasi sebelum membuka kegiatan.")
@@ -82,6 +116,7 @@ class Hub:
                 action = "health"
             if action == "health":
                 return {
+                    "problem": self.problem,
                     "base": str(self.base),
                     "canPick": self.picker is not None,
                     "backup": str(self.backup or "Backups dalam kegiatan"),
@@ -96,8 +131,29 @@ class Hub:
             if action == "open":
                 name = ("Uji - " if data["demo"] else "Kru - ") + safe(data["name"])
                 if not self.studio:
+                    path = self.base / name
+                    if path.exists():
+                        db = path / "DB/studio.db"
+                        require(
+                            db.is_file() and db.stat().st_size and db.resolve() == db,
+                            "Database tidak tersedia. Pulihkan cadangan.",
+                        )
+                    elif self.problem:
+                        require(data.get("create"), "Konfirmasi pembuatan kegiatan baru.")
                     self.studio = Studio(
                         self.base / name, bool(data["demo"]), live=True, destination=self.backup
+                    )
+                if self.pointer and self.studio.root.name == name:
+                    atomic(
+                        self.pointer,
+                        json.dumps(
+                            {
+                                "base": str(self.base),
+                                "backup": str(self.backup or ""),
+                                "name": data["name"],
+                                "demo": bool(data["demo"]),
+                            }
+                        ).encode(),
                     )
                 require(
                     self.studio.root.name == name,
@@ -230,9 +286,29 @@ def launch(stack):
     elif sys.platform == "win32" and not args.headless:
         lock_dir = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "TJ-ID-Studio"
         lock_dir.mkdir(exist_ok=True)
-        lock = Lock(lock_dir / ".app.lock")
+        try:
+            lock = Lock(lock_dir / ".app.lock")
+        except ValueError:
+            import ctypes
+            from ctypes import wintypes
+
+            user = ctypes.WinDLL("user32")
+            user.FindWindowW.restype = wintypes.HWND
+            for _ in range(50):
+                handle = user.FindWindowW(None, "TJ ID Studio")
+                if handle:
+                    user.ShowWindow(wintypes.HWND(handle), 9)
+                    user.SetForegroundWindow(wintypes.HWND(handle))
+                    return
+                time.sleep(0.1)
+            raise
         stack.callback(lock.close)
     hub = Hub(args.data, args.backup)
+    if not testing:
+        hub.remember(
+            (lock_dir if sys.platform == "win32" and not args.headless else hub.base)
+            / ".last-desktop.json"
+        )
     sock = socket.socket()
     sock.bind(("127.0.0.1", args.port))
     sock.listen(64)  # Accept queued browser connections before publishing the local port.
@@ -266,7 +342,7 @@ def launch(stack):
                         from app.design import IMPACT
 
                         message(
-                            "Uji API, render, backup dan restore berhasil.\nImpact "
+                            "Desktop 1.1 · Uji API, render, backup dan restore berhasil.\nImpact "
                             + ("terdeteksi" if IMPACT.is_file() else "tidak ditemukan")
                             + "\nWebView2 "
                             + ("terdeteksi" if webview_available() else "tidak terdeteksi")

@@ -1,6 +1,7 @@
 """Journal Incoming. Jangan ambil identitas dari nama atau urutan JPEG."""
 
 import base64
+import json
 import sqlite3
 import threading
 import time
@@ -39,6 +40,7 @@ class Camera:
         self.stop = threading.Event()
         self.inbox = self.root / "Incoming"
         self.quiet = time.monotonic()
+        self.testing_since = None
         self.problem = ""
         self.live = live
         self.stable = {}
@@ -82,13 +84,64 @@ class Camera:
                         self.log("camera", 0, "Terputus")
 
     def session(self):
-        return self.one("""select s.*,a.employee_id,a.queue_no,e.nik,e.name,e.position,e.operator,e.revision employee_revision
+        return self.one("""select s.*,a.day ticket_day,a.employee_id,a.queue_no,e.nik,e.name,e.position,e.operator,e.revision employee_revision
   from session s join attendance a on a.id=s.attendance_id join employee e on e.id=a.employee_id where closed_utc is null""")
+
+    def transfer_test(self, start):
+        require(not self.session(), "Akhiri sesi lebih dulu.")
+        self.scan()
+        require(not self.one("select id from capture where state='pending'"))
+        self.testing_since = now() if start else None
+        self.log("camera", 0, "Uji transfer" if start else "Uji berakhir")
+
+    def conflict(self, sid):
+        return self.one(
+            "select id from capture where observed_session=? and state='quarantine' and reason not like 'Ditinjau · %' limit 1",
+            sid,
+        )
+
+    def acknowledge(self, sid, nik, id):
+        s = self.session()
+        require(s.get("id") == sid and s["nik"] == nik and self.conflict(sid).get("id") == id)
+        self.db.execute("update capture set reason='Ditinjau · '||reason where id=?", (id,))
+        self.log("capture", id, "Tetap di karantina", sid)
+
+    def draft(self, sid, id, revision, version, crops, pinned):
+        s = self.session()
+        require(
+            s.get("id") == sid and s["revision"] == revision and s["state"] in ("active", "review")
+        )
+        require(
+            self.one(
+                "select id from capture where id=? and state='candidate' and session_id=?", id, sid
+            )
+        )
+        prev = self.one("select * from drafts where sid=?", sid)
+        require(prev.get("revision", 0) == version, "Pilihan berubah, muat ulang.")
+        value = json.dumps(crops, allow_nan=False)
+        require(len(value) < 2048)
+        self.db.execute(
+            "insert or replace into drafts values(?,?,?,?,?)",
+            (sid, id, value, int(pinned), version + 1),
+        )
+        self.db.execute("delete from reviews where session_id=?", (sid,))
+        return version + 1
 
     def camera_state(self):
         s = self.session()
         return {
             "session": s,
+            "draft": self.one("select * from drafts where sid=?", s.get("id")),
+            "conflict": self.conflict(s.get("id")),
+            "quarantine": self.one("select count(*) n from capture where state='quarantine'")["n"],
+            "testing": self.testing_since,
+            "tested": bool(
+                self.testing_since
+                and self.one(
+                    "select id from capture where seen_utc>=? and reason='Uji transfer' and original_rel is not null",
+                    self.testing_since,
+                )
+            ),
             "watch": self.problem
             or (
                 "Folder terpantau"
@@ -155,7 +208,7 @@ class Camera:
         else:
             s = self.session()
             if not s or s["state"] != "active":
-                reason = reason or "Di luar sesi aktif"
+                reason = "Uji transfer" if self.testing_since else reason or "Di luar sesi aktif"
             elif time.time() - datetime.fromisoformat(s["opened_utc"]).timestamp() < 1.5:
                 reason = "Jeda pengaman sesi"
             elif p.lstat().st_mtime < datetime.fromisoformat(s["opened_utc"]).timestamp() - 1:
@@ -317,6 +370,7 @@ class Camera:
         self.log("capture", id, "Taut manual", sid)
 
     def start(self, id, revision):
+        require(not self.testing_since, "Akhiri uji transfer dahulu.")
         self.scan()
         require(
             not self.session() and not self.one("select id from capture where state='pending'"),
@@ -353,8 +407,15 @@ class Camera:
             self.scan()
             self.quiet = time.monotonic()
             state = "draining"
+        elif action == "recover":
+            require(s["state"] == "interrupted")
+            self.scan()
+            state = "draining"
+            self.quiet = time.monotonic()
         elif action == "resume":
             require(s["state"] in ("interrupted", "review", "draining"))
+            self.scan()
+            self.db.execute("update session set opened_utc=? where id=?", (now(), sid))
             state = "active"
         else:
             require(action == "cancel")

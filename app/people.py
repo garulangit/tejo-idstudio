@@ -164,6 +164,22 @@ class People:
             self.log("import", id, "Impor", str(len(rows)))
         return len(rows)
 
+    def arrive(self, id, revision, date, begin=False):
+        require(
+            day() == date
+            and self.one(
+                "select id from employee where id=? and revision=? and active=1", id, revision
+            ),
+            "Hari atau identitas berubah.",
+        )
+        self.checkin([id])
+        ticket = self.one("select * from attendance where employee_id=? and day=?", id, date)
+        if begin:
+            require(not self.session(), "Selesaikan kru aktif dahulu.")
+            self.queue(ticket["id"], "called")
+            self.start(ticket["id"], revision)
+        return ticket["queue_no"]
+
     def checkin(self, ids):
         today = day()
         n = self.one("select coalesce(max(queue_no),0) n from attendance where day=?", today)["n"]

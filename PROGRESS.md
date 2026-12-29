@@ -63,3 +63,6 @@ Run 52457682962 lolos --self-test sumber dan EXE Windows, gagal E2E Playwright. 
 
 ### v1.1 01–02 Master Board dan migrasi desktop
 Basis work 77c44b7 bersih. Baseline 32 pytest, 2 Vitest. Audit docs/Board-v11.md. Uji desain dan keluaran 4 lulus, migrasi dan regenerasi Board 1 lulus. Simulasi multihari dimulai.
+
+### v1.1 03–05 Desktop, antrean dan draft lintas hari
+Hub mengingat kegiatan, draf SQLite, validasi pratinjau aktif dan karantina. Lint lulus. Tes restart, konflik, idempotensi, hari WIB dan drive hilang lulus. Regresi penuh berjalan.
