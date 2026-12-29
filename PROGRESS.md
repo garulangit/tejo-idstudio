@@ -53,3 +53,10 @@ Windows 52457225597 gagal membuka kegiatan uji. Jalur alternatif direproduksi di
 ### 9acf8eb · work · 2026-12-29 05:40 UTC
 
 Run 52457682962 lolos --self-test sumber dan EXE Windows, gagal E2E Playwright. Tambahkan diagnostik tahap browser dan lindungi jeda antara port diumumkan dan Uvicorn siap. Pemeriksaan Linux 32 pytest dan E2E lulus pada 9acf8eb.
+
+## Hasil akhir · work · 2026-12-29 06:02 UTC
+
+- Sumber kandidat **f271a6fa34aeb2db690bbe7e3ae2563707ed4dae** di origin/work, basis origin/main 5176e39. Commit setelahnya hanya dokumentasi. Tidak ada merge atau rilis publik.
+- [Windows run 52458314221](https://github.com/garulangit/tejo-idstudio/actions/runs/52458314221) PASS. [Artefak 18118829823](https://github.com/garulangit/tejo-idstudio/actions/runs/52458314221/artifacts/18118829823) memuat hasil skrip build installer, portable, panduan dan checksum. Retensi GitHub sampai 12 Januari 2027 06.00 UTC menurut API saat pemeriksaan.
+- Uji Linux ulang dari 9acf8eb dengan tools/acceptance.py --synthetic 600 --full-backup --out di luar repo, exit 0, 1552,06 dtk, 32 pytest, 1 Playwright dan validasi batch penuh lulus. Di f271a6f Playwright lulus ulang (44,0 dtk). Lihat QA_REPORT.md.
+- Langkah berikutnya untuk TI adalah verifikasi hash unduhan, uji Windows bersih, penerimaan operator dan cetak di perangkat tujuan. Salin docs/evidence.example.json ke evidence/run.json dan lengkapi bukti untuk satu SHA yang sama. Jalankan tools/check_release.py. Tetap HOLD untuk operasi nyata sampai semua gerbang penerimaan terpenuhi.
