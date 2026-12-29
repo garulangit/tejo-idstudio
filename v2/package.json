@@ -8,7 +8,7 @@
     "start": "npm run build && electron .",
     "typecheck": "ngc --noEmit",
     "test": "python -m unittest discover",
-    "lint": "ruff check studio.py test_studio.py",
+    "lint": "ruff check studio.py camera.py test_studio.py test_safety.py mixed.py soak.py",
     "integration": "python -m unittest test_studio",
     "soak": "python soak.py",
     "e2e": "npm run build && electron . --smoke",
@@ -37,7 +37,8 @@
     ],
     "win": {
       "signAndEditExecutable": false
-    }
+    },
+    "npmRebuild": false
   },
   "devDependencies": {
     "@angular/common": "20.3.15",
@@ -53,5 +54,7 @@
     "rxjs": "7.8.2",
     "typescript": "5.9.3",
     "zone.js": "0.15.1"
-  }
+  },
+  "description": "Studio kartu identitas lokal PT AMI",
+  "author": "TJ ID Studio"
 }

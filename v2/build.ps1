@@ -26,5 +26,6 @@ if(!$p.WaitForExit(120000)){$p.Kill();throw 'Timeout desktop'}
 Get-Content "$tmp/out.log","$tmp/err.log"
 if($p.ExitCode -ne 0){throw "Smoke gagal $($p.ExitCode)"}
 $hash=(Get-FileHash $zip).Hash
+if($env:GITHUB_ACTIONS){Write-Host "::notice::Portable SHA256 $hash"}
 "$hash  $(Split-Path $zip -Leaf)" | Set-Content release/SHA256SUMS.txt
 "Windows x64 • smoke UI + simulator + render + buka ulang PASS • Canon bridge $Canon • tanpa tanda tangan • R50 belum diuji • $hash" | Set-Content release/QA.txt
