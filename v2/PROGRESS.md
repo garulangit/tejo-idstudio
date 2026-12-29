@@ -47,3 +47,7 @@ Windows 2022 pada d6d1759 lulus build, ikon, bridge sintetis, unduh ulang, SHA d
 ## 2.1 fase 6 · Batasi presensi, periksa ekspor parsial dan rekam layar akhir · dari 5164f43
 
 Pada 5164f43, Enter dari pencarian Data Kru memanggil select. Reproduksi gagal lalu lulus setelah membatasi pemilihan ke Foto dan Tinjau. Cek subset, pembatalan, pergantian revisi, kontras kontrol dan tampilan pendek. PASS lint, kit, build, 25 unittest, preferensi serta Playwright empat viewport, tambahan 980×500 untuk Simpan dan Kontrol. Panduan operator dan 24 layar sesudah. Windows Actions lulus pada 5164f43. Naikkan versi aksi download untuk Node 24. Lanjutkan laporan dan verifikasi PR.
+
+## 2.1 fase 7 · Laporan QA, bukti perbandingan dan penerimaan lapangan · dari fbf25f9
+
+fbf25f9 diuji di Chromium, 48 gambar sintetis dan 600 pasang render simulasi lokal lulus. Laporan mencatat waktu tugas, kontras, pengujian subset, batas DPI, simulator dan produksi. Build Windows antara 5164f43 lulus uji unduh ulang. Hash dan bukti build per PR dicatat di Actions serta deskripsi PR untuk menghindari perubahan hash setelah packaging. R50, SDK resmi dan cetak fisik masih perlu uji lapangan. Jangan merge tanpa persetujuan.
