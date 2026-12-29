@@ -1,0 +1,13 @@
+{
+  "scope": "renderer-only synthetic JPEG test charts, transient files",
+  "pairs": 600,
+  "board_fonts": [
+    "Oswald"
+  ],
+  "pdf_reopened": 1200,
+  "jpeg_decoded": 1200,
+  "png_decoded": 1200,
+  "seconds": 236.49,
+  "hardware_tested": false,
+  "app_tested": false
+}

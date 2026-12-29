@@ -1,0 +1,16 @@
+# Build dan instalasi
+
+## Pengembang
+
+Siapkan app/main.py, frontend/index.html, tes unit dan browser, tools/acceptance.py serta windows/TJ-ID-Studio.spec. Gunakan Python 3.12 x64, Node 22.12+ atau 24, npm, Inno Setup yang kompatibel. Di Windows buat venv dan instal requirements-dev.txt. Jalankan BUILD_WINDOWS.bat untuk kedua paket, BUILD_PORTABLE.bat atau BUILD_INSTALLER.bat satu per satu. RUN_DIAGNOSTICS.bat memeriksa lingkungan sumber. Skrip ini belum bisa membuat EXE sampai implementasi selesai. Sesuaikan bersama versi aplikasi dan uji pada runner Windows. Jangan menonaktifkan kebijakan keamanan mesin.
+
+- Spec PyInstaller onedir, no console, entry app/main.py, direktori hasil TJ-ID-Studio/TJ-ID-Studio.exe. Sertakan UI terkompilasi, mapping, tiga master, OFL, font yang diizinkan, dependensi native, panduan, ikon dan template impor kosong. Audit isi hasil berdasarkan daftar aman. Jangan bundel Impact dari Windows, EOS Utility, contoh berfoto, kredensial, workbook dummy atau DB pribadi.
+- EXE --self-test harus berjalan tanpa dialog, memakai folder sementara dan keluar 0 hanya jika tes nyata berhasil. Sertakan pemeriksaan resource, API, migrasi, JPEG dan renderer. Sediakan --diagnostics yang aman untuk operator. Gunakan deteksi WebView2 lokal. Bila runtime absen tawarkan jalur installer resmi atau browser lokal dengan pesan jelas. Offline operasi inti tidak mengunduh apapun.
+- tools/acceptance.py --synthetic 600 --out PATH menjalankan T01–T09 yang bisa diotomasi. Gunakan data uji di luar proyek produksi dan bukan sekadar memanggil bench_renderer. Berikan summary.json memuat scope, jumlah, durasi, status, alasan skip dan bug tersisa. Wajib exit nonzero untuk kegagalan yang semestinya bisa diuji. Jangan sembunyikan ketidakhadiran Impact, kamera atau cetakan.
+- Workflow Windows hanya untuk PR ke main atau pemicu manual. Saat baru berisi kit, langkah build dilewatkan. Setelah app/main.py ada, workflow mewajibkan kontrak build lengkap. Periksa job Steps, ringkasan dan artefak. Gunakan hasil terakhir yang cocok dengan SHA tugas. Pastikan installer berhasil silent install dan uninstall pada VM sebelum dinyatakan lolos, jangan menguji uninstall di PC operator. Sertakan hash semua artefak. Hapus hasil sintetis dari artefak publik. Workflow bukan layanan hosting aplikasi.
+
+## Panduan operator yang wajib ditulis saat implementasi
+
+Setelah paket kandidat tersedia, ambil dari Actions pada run yang benar. Ekstrak hasil unduhan. Cocokkan SHA256SUMS.txt dan sumber. Jika memakai installer, jalankan file Setup yang sudah diverifikasi sesuai kebijakan TI kantor. Jika memakai portable, ekstrak seluruh folder, jangan memindahkan EXE sendirian. Pastikan Impact dan WebView2 tersedia. Siapkan Canon EOS Utility dari sumber resmi Canon dan kabel USB data. Pengguna akhir tidak perlu memasang Python, Node.js, Docker atau server database.
+
+Jalankan wizard, pilih penyimpanan terpisah, uji dengan data sintetis, tes fisik dua sesi, verifikasi QR, proof cetak 100%, backup dan restore. Baru buat kegiatan produksi kosong dan impor data sebenarnya. Berikan Panduan-Instalasi.pdf, Panduan-Operator.pdf, template Excel kosong dan Test-Report.md bersama paket. Jelaskan cara menyelesaikan transfer macet, kegagalan font, reboot, pemulihan dan pembaruan tanpa kehilangan data.
