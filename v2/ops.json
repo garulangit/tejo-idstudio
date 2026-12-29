@@ -1,5 +1,8 @@
 {
   "info": true,
+  "runtimeFolder": true,
+  "checkCamera": true,
+  "production": true,
   "resume": true,
   "create": true,
   "open": true,

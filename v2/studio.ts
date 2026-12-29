@@ -1,6 +1,7 @@
 import "zone.js";
 import { Component, HostListener } from "@angular/core";
 import { bootstrapApplication } from "@angular/platform-browser";
+import { NgTemplateOutlet } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 import operations from "./ops.json";
 type Op = keyof typeof operations;
@@ -29,7 +30,7 @@ declare global {
 }
 @Component({
   selector: "tj-studio",
-  imports: [FormsModule],
+  imports: [FormsModule, NgTemplateOutlet],
   templateUrl: "studio.html",
 })
 class Studio {
@@ -40,6 +41,48 @@ class Studio {
   rows: any[] = [];
   tab = "Studio";
   mode = "Manual";
+  backend = "usb";
+  autofocus = true;
+  checked?: { model: string; frame: string; battery: number };
+  cameraBusy = "";
+  get backendLabel() {
+    return this.backend === "usb" ? "USB Windows" : "Canon EDSDK";
+  }
+  async diagnose() {
+    if (this.busy) return;
+    this.checked = undefined;
+    this.cameraBusy = "Mencari EOS R50 dan menunggu gambar pertama…";
+    this.checked = await this.call("checkCamera", { backend: this.backend });
+    this.cameraBusy = "";
+    if (this.checked)
+      this.notice = "Gambar Live View diterima. Koneksi uji sudah ditutup.";
+  }
+  async production() {
+    if (this.busy || !this.s?.sim) return;
+    if (
+      !confirm(
+        "Buat proyek kamera asli dengan " +
+          this.s.crew.length +
+          " data kru? Sesi uji aktif akan ditutup. Data proyek simulasi tetap tersimpan. Foto dan presensi tidak disalin.",
+      )
+    )
+      return;
+    const r = await this.call("production");
+    if (!r) return;
+    this.tab = "Studio";
+    this.active = undefined;
+    this.pv = undefined;
+    this.watch = false;
+    this.rows = [];
+    this.selection = [];
+    this.edit = [];
+    this.query = "";
+    this.model = this.frame = "";
+    this.mode = "Live View";
+    this.notice =
+      "Proyek kamera asli dibuat. Pilih kru untuk memulai Live View.";
+    this.focus();
+  }
   query = "";
   notice = "";
   err = "";
@@ -76,7 +119,10 @@ class Studio {
       : all.filter(([d]) => d.slice(0, 5).join(" ").toLowerCase().includes(q));
   }
   constructor() {
-    this.call("info").then((r) => (this.info = r || {}));
+    this.call("info").then((r) => {
+      this.info = r || {};
+      if (r?.edsdk) this.backend = "edsdk";
+    });
     setInterval(() => this.poll(), 180);
   }
   async poll() {
@@ -86,7 +132,7 @@ class Studio {
       if (this.model) {
         const f = await this.call("frame", {}, true);
         if (typeof f === "string") this.frame = f;
-        else this.model = "";
+        else this.model = this.frame = "";
       } else if (this.watch) {
         const r = await this.call("scan", {}, true);
         if (r) {
@@ -118,7 +164,11 @@ class Studio {
       if (error) throw Error(error);
       if (data?.state) this.s = data.state;
       if (data === undefined) return;
-      if (["create", "resume", "open", "restore"].includes(op)) this.focus();
+      if (["create", "resume", "open", "restore"].includes(op)) {
+        this.mode = this.s?.sim ? "Manual" : "Live View";
+        this.checked = undefined;
+        this.focus();
+      }
       if (op === "backup" || op === "export")
         this.notice = "Tersimpan • " + data.result;
       if (op === "format" || op === "corrections")
@@ -165,9 +215,13 @@ class Studio {
     }
   }
   async picture(op: Op, a = {}) {
+    if (this.busy) return;
+    if (op === "capture")
+      this.cameraBusy = "Menunggu JPEG resolusi penuh dari kamera…";
     const r = await this.call(op, a);
+    this.cameraBusy = "";
     if (r) this.pv = r.result;
-    else if (op === "capture") this.model = "";
+    else if (op === "capture") this.model = this.frame = "";
   }
   crop(j: number, k: number, v: number) {
     if (!this.pv || this.busy) return;
@@ -192,7 +246,13 @@ class Studio {
     this.mode = m;
   }
   async connect() {
-    let r = await this.call("connect");
+    if (this.busy) return;
+    this.cameraBusy = "Menghubungkan kamera dan menunggu Live View…";
+    const r = await this.call("connect", {
+      backend: this.backend,
+      autofocus: this.autofocus,
+    });
+    this.cameraBusy = "";
     this.model = r?.result || "";
   }
   async monitor() {
@@ -300,7 +360,12 @@ class Studio {
     )
       return;
     if (e.key === "Enter" && this.pv) this.finish(true);
-    else if (e.code === "Space" && this.model && this.mode === "Live View")
+    else if (
+      e.code === "Space" &&
+      this.model &&
+      this.frame &&
+      this.mode === "Live View"
+    )
       this.picture("capture");
     else if (e.key === "ArrowLeft" || e.key === "ArrowRight")
       this.step(e.key === "ArrowLeft" ? -1 : 1);

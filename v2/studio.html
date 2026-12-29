@@ -4,19 +4,22 @@
 @if(s.sim){<mark>SIMULASI</mark>} }
 @else{<span>TRANS JOGJA &nbsp; / &nbsp; 2.0</span>}</header>
 <main>
-<div role="status" class="status" [class.error]="err">{{busy?'Memproses…':err||notice||(s?'Tersimpan '+s.saved+' UTC · '+ready+' siap cetak':'Ruang kerja lokal • PT AMI')}}</div>
+<div role="status" class="status" [class.error]="err">{{busy?(cameraBusy||'Memproses…'):err||notice||(s?'Tersimpan '+s.saved+' UTC · '+ready+' siap cetak':'Ruang kerja lokal • PT AMI')}}</div>
 @if(!s){
 <div class="home"><section class="hero"><small>STUDIO IDENTITAS KRU</small><h1>Selamat datang.</h1>
 <p>Kelola foto, ID Card dan ID Board dalam satu proyek lokal.</p>
-@if(info.recent;as r){<h2>{{r.name}}</h2><p>{{r.done}} selesai · {{r.left}} tersisa · {{r.saved}} UTC</p><button class="gold" (click)="call('resume')">Lanjutkan proyek terakhir →</button>}
+@if(info.recent;as r){<h2>{{r.name}} {{r.sim?" · Simulasi":""}}</h2><p>{{r.done}} selesai · {{r.left}} tersisa · {{r.saved}} UTC</p><button class="gold" (click)="call('resume')">Lanjutkan proyek terakhir →</button>}
 <button (click)="call('open')">Buka proyek</button>
 <button (click)="call('restore')">Pulihkan cadangan</button></section>
 <section><h2>Proyek baru</h2><p>ID Card + ID Board revisi 1.1</p>
 <label>Nama proyek<input [(ngModel)]="name" placeholder="Misalnya, Kru 2027"></label>
-<label><input type="checkbox" [(ngModel)]="sim"> Ruang simulasi tanpa ekspor</label>
+<div class="camera-intro"><b>Canon EOS R50</b> · Foto langsung via USB</div>
+<label><input type="checkbox" [(ngModel)]="sim"> Hanya untuk latihan · simulator tanpa ekspor</label>
 <button class="primary" [disabled]="!name.trim()||busy" (click)="call('create',{name,sim})">Buat proyek dan pilih folder</button></section></div>
 }@else{
+@if(s.sim && !active && tab==='Studio'){<section class="device-bar"><b>Proyek simulasi</b> <span>Gunakan daftar kru ini untuk foto asli.</span><button class="primary" [disabled]="running||busy" (click)="production()">Buat proyek kamera asli</button></section>}
 @if(tab==='Studio'){
+@if(!s.sim&&!active&&mode==='Live View'){<ng-container *ngTemplateOutlet="cameraPanel"></ng-container>}
 <div class="row">@for(m of ['Live View','Manual','Import'];track m){<button [class.primary]="mode===m" (click)="change(m)" [disabled]="running||busy||!!active&&m==='Import'">{{m}}</button>}
 @if(!active){<button (click)="inspect(false)" [disabled]="running">Muat data kru</button><button [disabled]="running" (click)="tab='Kru';original='';edit=['','','','','','']">+ Tambah kru</button>}</div>
 @if(mode==='Import'){
@@ -49,10 +52,20 @@
 @if(s.inbox.length){<p>Perlu cek • konfirmasi identitas sebelum menyimpan</p>
 @for(h of s.inbox;track h){<button (click)="picture('inbox',{h})">Periksa {{h.slice(0,8)}}</button>} }
 }@else if(info.canon||s.sim){
-@if(model){<p>{{model}}</p><div class="live">@if(frame){<img [src]="'data:image/jpeg;base64,'+frame" alt="Live View">}</div>
-<button class="gold" (click)="picture('capture')">Jepret · Spasi</button>}
-@else{<button (click)="connect()">Sambungkan {{s.sim?'simulator':'Canon'}}</button>}
-}@else{<p>Bridge Canon belum tersedia. Lihat panduan Canon R50. Gunakan EOS Utility dan JPEG.</p><button (click)="change('Manual')">Pindah ke Manual</button>}
+@if(model){<p>{{model}} {{s.sim?'':'· '+backendLabel}}</p><div class="live">@if(frame){<img [src]="'data:image/jpeg;base64,'+frame" alt="Live View">}</div>
+<button class="gold" [disabled]="busy||!frame" (click)="picture('capture')">Jepret · Spasi</button>
+<button [disabled]="busy" (click)="change('Live View')">Putuskan</button>}
+@else if(s.sim){
+<p>Simulasi tidak terhubung ke kamera.</p>
+<button class="primary" [disabled]="busy" (click)="production()">Buat proyek kamera asli</button>
+<button [disabled]="busy" (click)="connect()">Sambungkan simulator</button>
+}@else{
+<ng-container *ngTemplateOutlet="backendChoice"></ng-container>
+<label><input type="checkbox" [(ngModel)]="autofocus" [disabled]="busy"> Autofokus</label>
+<button class="primary" [disabled]="busy" (click)="connect()">Sambungkan EOS R50</button>
+<p>Gunakan USB data, mode foto tunggal dan JPEG. Tutup EOS Utility.</p>
+}
+}@else{<p>Bridge Canon tidak ditemukan. Ekstrak paket Windows lengkap.</p><button (click)="change('Manual')">Pindah ke Manual</button>}
 </section>
 <section>
 @if(pv){<div class="designs">@for(title of ['ID Card','ID Board'];track title;let j=$index){
@@ -73,9 +86,28 @@
 <button class="primary" [disabled]="s.sim||!ready||busy" (click)="send()">Buat ZIP percetakan</button><button (click)="call('show')">Buka folder</button>
 @for(c of s.crew;track c[0][0]){<div class="line">@if(scope==='selected'){<input type="checkbox" [checked]="selection.includes(c[0][0])" (change)="$any($event.target).checked?selection.push(c[0][0]):selection.splice(selection.indexOf(c[0][0]),1)">}{{c[0][0]}} · {{c[0][1]}}<span>{{c[1]}}</span></div>}</section>}
 @if(tab==='Pengaturan'){
-<section><h2>Perangkat & penyimpanan</h2><p>{{s.sim?'Simulator':info.canon?'Bridge Canon terpasang':'Tanpa bridge Canon'}} · {{info.impact?'Impact tersedia':'Impact tidak ditemukan'}}</p>
+<ng-container *ngTemplateOutlet="cameraPanel"></ng-container>
+<section><h2>Perangkat & penyimpanan</h2><p>{{s.sim?'Proyek simulasi':'Proyek kamera asli'}} · {{info.impact?'Impact tersedia':'Impact tidak ditemukan'}}</p>
+@if(info.canon){<p>EDSDK x64 opsional · {{info.edsdk?'File runtime terpasang':'Belum terpasang'}}. Untuk memakai EDSDK, letakkan EDSDK.dll dan EdsImage.dll resmi dari EDSDK_64/Dll di folder runtime, lalu buka ulang aplikasi.</p><button (click)="call('runtimeFolder')">Buka folder runtime Canon</button>}
 <p>EOS R50: sambungkan USB data, pilih JPEG. Tutup EOS Utility untuk Live View langsung atau gunakan Manual dan folder masuk khusus EOS Utility.</p>
 <button (click)="call('backup')">Cadangkan sekarang</button><button (click)="call('show')">Buka folder</button><p>Untuk mengganti proyek, tutup dan buka ulang aplikasi.</p></section>}
 }
 @if(!s||mode==='Import'||tab==='Pengaturan'){<section class="formats"><b>Unduh format</b>@for(f of info.formats;track f){<button (click)="call('format',{format:f})">{{f}}</button>}</section>}
+<ng-template #backendChoice>
+<label>Jalur kamera
+<select [(ngModel)]="backend" [disabled]="busy" (ngModelChange)="checked=undefined">
+<option value="usb">USB Windows · tanpa SDK</option>
+<option value="edsdk" [disabled]="!info.edsdk">Canon EDSDK {{info.edsdk?'':'· belum dipasang'}}</option>
+</select></label>
+</ng-template>
+<ng-template #cameraPanel>
+<section class="device-bar">
+<div><b>Canon EOS R50</b><div>Mode foto · JPEG · kabel USB data</div></div>
+@if(info.canon){
+<ng-container *ngTemplateOutlet="backendChoice"></ng-container>
+<button class="primary" [disabled]="busy||watch" (click)="diagnose()">Uji Live View</button>
+@if(checked){<img [src]="'data:image/jpeg;base64,'+checked.frame" alt="Hasil uji Live View"> <b>{{checked.model}} · Uji berhasil</b>}
+}@else{<p>Bridge kamera memerlukan paket Windows x64 lengkap.</p>}
+</section>
+</ng-template>
 </main>

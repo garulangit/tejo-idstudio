@@ -35,6 +35,8 @@ jobs:
           npm run setup
           python -B tools/check_kit.py
           npm run lint
+          g++ -std=c++20 -Wall -Wextra -Werror native/test_ptp.cpp -o "$RUNNER_TEMP/test_ptp"
+          "$RUNNER_TEMP/test_ptp"
           npm run build
           npm test
           python tools/simulate.py --out sample/Batch --count 600 --delay 0

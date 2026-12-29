@@ -4,6 +4,9 @@ contextBridge.exposeInMainWorld(
   Object.fromEntries(
     [
       "info",
+      "runtimeFolder",
+      "checkCamera",
+      "production",
       "resume",
       "create",
       "open",

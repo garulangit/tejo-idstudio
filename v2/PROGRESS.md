@@ -21,3 +21,5 @@ Run 52476936619 Windows FAIL test_late_eos. Tes memakai path pendek RUNNER~1 sem
 ## Kamera asli dari 04d8301
 
 WindowsPhotobooth 7b38cf2 memakai EVF persisten, transfer terpisah, dan proses EDSDK. Bridge baru dibangun juga pada Windows CI dengan pengikatan saat runtime, tanpa memasukkan DLL SDK. Tambahkan transport USB langsung PTP melalui WPD untuk R50 (VID 04a9, PID 330d). Referensi perilaku dan format wire Canon diperiksa di libgphoto2 303aa8e, camlibs/ptp2. Implementasi mandiri. Uji C++ Linux dengan transport sintetis PASS. Kamera USB fisik, SDK resmi dan validasi perangkat masih BLOCKED.
+
+67785d4 berhasil dikompilasi di Windows. Tambahkan Uji Live View, pilihan USB atau EDSDK, jalur salin master proyek latihan tanpa foto atau presensi ke proyek kamera, serta panduan R50. PASS 22 tes Linux, lint, build UI, Chromium dan tes PTP sintetis. Uji kontrak DLL di Windows hanya menggunakan direktori sementara setelah paket diekstrak. Lihat anotasi workflow dan PR 2 untuk hasil tiap build. Belum ada pengujian R50 atau SDK resmi.

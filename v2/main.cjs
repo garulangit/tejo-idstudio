@@ -56,6 +56,16 @@ async function run(event, op, args = {}) {
   delete a.source;
   delete a.folder;
   if (op === "info") return { ...(await rpc(op)), recent: recent?.summary };
+  if (op === "runtimeFolder") {
+    const base = app.isPackaged
+      ? path.join(process.resourcesPath, "worker")
+      : path.join(__dirname, ".venv", "Scripts");
+    const folder = path.join(base, "canon", "runtime");
+    fs.mkdirSync(folder, { recursive: true });
+    const reason = await shell.openPath(folder);
+    if (reason) throw Error("Folder runtime tidak dapat dibuka.");
+    return true;
+  }
   if (op === "show") return shell.openPath(output || project);
   if (op === "resume") {
     op = "open";
@@ -81,13 +91,16 @@ async function run(event, op, args = {}) {
     if (!a.file) return;
   }
   if (
-    ["create", "restore", "watch", "backup", "export"].includes(op) ||
+    ["create", "restore", "production", "watch", "backup", "export"].includes(
+      op,
+    ) ||
     (op === "open" && !a.folder) ||
     (op === "inspect" && a.merge)
   ) {
     a.folder = await folder(
       {
         create: "Lokasi proyek baru",
+        production: "Pilih lokasi proyek kamera asli",
         watch: "Folder masuk EOS Utility",
         inspect: "Folder sumber foto",
         open: "Buka folder proyek",
@@ -128,7 +141,9 @@ async function run(event, op, args = {}) {
     }
   } else data = await rpc(op, a);
   if (op === "scan") lastScan = data;
-  if (["watch", "connect", "open", "restore", "create"].includes(op)) {
+  if (
+    ["watch", "connect", "open", "restore", "create", "production"].includes(op)
+  ) {
     watcher?.close();
     watcher = undefined;
     lastScan = undefined;
@@ -159,6 +174,7 @@ async function run(event, op, args = {}) {
       root: project,
       summary: {
         name: s.name,
+        sim: s.sim,
         saved: s.saved,
         done,
         left: s.crew.length - done,
@@ -247,6 +263,7 @@ app
     });
     await win.loadFile("index.html");
     if (smoke) {
+      if (app.isPackaged && !(await rpc("info")).canon) throw Error("Bridge Canon hilang");
       for (let i = 0; i < 100; i++) {
         if (
           await win.webContents.executeJavaScript(

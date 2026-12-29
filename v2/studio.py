@@ -805,6 +805,20 @@ class Worker:
                 edsdk=has_runtime(),
                 impact=IMPACT.exists(),
             )
+        if op == "checkCamera":
+            need(
+                not self.camera and not (p and (p.active or p.watch)),
+                "Selesaikan sesi dan hentikan pantauan folder dahulu.",
+            )
+            # Diagnostik selalu memakai perangkat fisik, tanpa sesi kru.
+            with contextlib.closing(
+                Camera(False, a.get("backend", "usb"))
+            ) as diagnostic:
+                return dict(
+                    model=diagnostic.model,
+                    frame=diagnostic.latest(),
+                    battery=diagnostic.battery,
+                )
         if op == "format":
             need(a["format"] in FORMATS, "Format tidak dikenal")
             write(Path(a["file"]), (HERE / "formats" / a["format"]).read_bytes())
@@ -825,6 +839,34 @@ class Worker:
             )
             return dict(root=str(p.root), state=p.state())
         need(p, "Buka proyek dahulu")
+        if op == "production":
+            need(p.sim, "Gunakan proyek simulasi sebagai sumber daftar kru")
+            destination = Path(a["folder"]).resolve()
+            need(
+                not destination.is_relative_to(p.root),
+                "Pilih folder di luar proyek simulasi",
+            )
+            crew = [
+                json.loads(row[0]) for row in p.q("select d from employee order by n")
+            ]
+            for d in crew:
+                validate(d)
+            real = Project(destination, p.name + " • Kamera", False)
+            try:
+                with real.db:
+                    real.db.executemany(
+                        "insert into employee(n,d) values(?,?)",
+                        [(d[0], json.dumps(d)) for d in crew],
+                    )
+                self.stop()
+                if p.active:
+                    p.finish()
+            except Exception:
+                real.close()
+                raise
+            p.close()
+            self.p = real
+            return dict(root=str(real.root), state=real.state())
         if op == "select":
             result = p.select(a["n"], a["retake"])
         elif op == "edit":
