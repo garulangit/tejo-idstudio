@@ -17,3 +17,7 @@ Run 52475891194 Linux PASS. PyInstaller dan Electron selesai, pemeriksaan isi Wi
 89e2664 PASS run Windows dan Linux 52476309313, PR 52476319367. Pengunduhan ulang oleh proxy cloud ditolak, hash dari runner. Audit lanjut menemukan risiko mengubah data NIK lain lewat Sunting. NIK dikunci dan duplikat ditolak worker. Ditambahkan event folder, pemeriksaan transfer terlambat, indikator JPEG rusak, dan tes beban render. 18 tes Linux PASS, Angular Manual dan Live View sintetis PASS melalui Chromium. Lihat QA.md.
 
 Run 52476936619 Windows FAIL test_late_eos. Tes memakai path pendek RUNNER~1 sementara watcher memakai path kanonis. Periksa keberadaan path hasil resolve sebelum simulasi waktu. Pemeriksaan sesi dan larangan atribusi otomatis tetap berlaku.
+
+## Kamera asli dari 04d8301
+
+WindowsPhotobooth 7b38cf2 memakai EVF persisten, transfer terpisah, dan proses EDSDK. Bridge baru dibangun juga pada Windows CI dengan pengikatan saat runtime, tanpa memasukkan DLL SDK. Tambahkan transport USB langsung PTP melalui WPD untuk R50 (VID 04a9, PID 330d). Referensi perilaku dan format wire Canon diperiksa di libgphoto2 303aa8e, camlibs/ptp2. Implementasi mandiri. Uji C++ Linux dengan transport sintetis PASS. Kamera USB fisik, SDK resmi dan validasi perangkat masih BLOCKED.

@@ -21,7 +21,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 from PIL import Image, ImageOps
 
-from camera import BRIDGE, Camera, simulator
+from camera import BRIDGE, Camera, has_runtime, simulator
 from renderer import render as R
 
 HERE = Path(__file__).resolve().parent
@@ -799,7 +799,12 @@ class Worker:
         p = self.p
         result = None
         if op == "info":
-            return dict(formats=FORMATS, canon=BRIDGE.is_file(), impact=IMPACT.exists())
+            return dict(
+                formats=FORMATS,
+                canon=BRIDGE.is_file(),
+                edsdk=has_runtime(),
+                impact=IMPACT.exists(),
+            )
         if op == "format":
             need(a["format"] in FORMATS, "Format tidak dikenal")
             write(Path(a["file"]), (HERE / "formats" / a["format"]).read_bytes())
@@ -857,15 +862,20 @@ class Worker:
         elif op == "connect":
             self.stop()
             p.monitor(None)
-            self.camera = Camera(p.sim)
+            need(p.active, "Pilih kru sebelum membuka kamera")
+            self.camera = Camera(
+                p.sim, a.get("backend", "usb"), a.get("autofocus", True)
+            )
             result = self.camera.model
+            if 0 <= self.camera.battery <= 100:
+                result += f" • {self.camera.battery}%"
         elif op == "stop":
             self.stop()
         elif op in ("capture", "frame"):
             try:
-                need(self.camera and self.camera.stream, "Sambungkan kamera")
+                need(self.camera, "Sambungkan kamera")
                 if op == "frame":
-                    return self.camera.frame
+                    return self.camera.latest()
                 need(p.active, "Pilih kru")
                 result = p.candidate(self.camera.capture(p.session))
             except Exception:

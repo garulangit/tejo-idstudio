@@ -12,10 +12,7 @@ npm test
 python -m PyInstaller --noconfirm --clean --onedir --name worker --add-data "renderer/Templates:renderer/Templates" --add-data "renderer/mapping.json:renderer" --add-data "formats:formats" --collect-binaries pymupdf --collect-submodules pymupdf studio.py
 npm run package:win
 $dir='release/win-unpacked'
-if($Canon){
- if ($env:GITHUB_ACTIONS) {throw 'SDK hanya untuk build lokal'}
- & ./native/install.ps1 -Target "$PWD/$dir/resources/worker/canon"
-}
+& ./native/install.ps1 -Target "$PWD/$dir/resources/worker/canon" -Canon:$Canon
 $blocked=Get-ChildItem $dir -Recurse -Include EDSDK*,EdsImage*,impact.ttf,*.sqlite*,*.db,*.lib,*.xlsx | Where-Object {$_.Name -notin @('Master-Karyawan.xlsx','Photo-Merge.xlsx')}
 if (!$Canon -and $blocked){throw "Konten tak diizinkan $($blocked.Name)"}
 Copy-Item README.md,QA.md $dir
@@ -31,4 +28,4 @@ $hash=(Get-FileHash $zip).Hash
 $impact=Test-Path "$env:WINDIR/Fonts/impact.ttf"
 if($env:GITHUB_ACTIONS){Write-Host "::notice::Portable SHA256 $hash Impact=$impact"}
 "$hash  $(Split-Path $zip -Leaf)" | Set-Content release/SHA256SUMS.txt
-"Windows x64 • smoke UI + simulator + render + buka ulang PASS • Canon bridge $Canon • tanpa tanda tangan • R50 belum diuji • $hash" | Set-Content release/QA.txt
+"Windows x64 • smoke UI + simulator + render + buka ulang PASS • Bridge USB dan EDSDK x64 • runtime Canon $Canon • tanpa tanda tangan • R50 belum diuji • $hash" | Set-Content release/QA.txt

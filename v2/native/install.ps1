@@ -1,16 +1,19 @@
-param([Parameter(Mandatory)] [string]$Target)
+param([Parameter(Mandatory)][string]$Target,[switch]$Canon)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
-if(!$env:CANON_EDSDK_ROOT -or !$env:CANON_RUNTIME){throw 'Tentukan CANON_EDSDK_ROOT dan CANON_RUNTIME dari SDK resmi x64'}
+if ($Canon -and $env:GITHUB_ACTIONS){throw 'SDK hanya untuk build lokal'}
 cmake -S $PSScriptRoot -B build/canon -A x64
-cmake --build build/canon --config Release
+cmake --build build/canon --config Release --parallel 2
+& ./build/canon/Release/test_ptp.exe
 New-Item $Target -ItemType Directory -Force | Out-Null
 Copy-Item build/canon/Release/bridge.exe $Target
-foreach($dll in @('EDSDK.dll','EdsImage.dll')){
- $file=Join-Path $env:CANON_RUNTIME $dll
- if(Test-Path $file){Copy-Item $file $Target}
+if($Canon){
+  if(!$env:CANON_RUNTIME){throw 'Tentukan CANON_RUNTIME dari paket resmi EDSDK_64/Dll'}
+  $runtime=Join-Path $Target 'runtime'
+  New-Item $runtime -ItemType Directory -Force | Out-Null
+  foreach($dll in @('EDSDK.dll','EdsImage.dll')){
+    $file=Join-Path $env:CANON_RUNTIME $dll
+    Copy-Item -LiteralPath $file -Destination $runtime
+  }
+  (Get-Item "$runtime/EDSDK.dll").VersionInfo.FileVersion
 }
-if(!(Test-Path "$Target/EDSDK.dll")){throw 'EDSDK.dll tidak tersedia'}
-(Get-Item "$Target/EDSDK.dll").VersionInfo.FileVersion
-$tmp=New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))
-'{"v":1,"requestId":"00000000-0000-4000-8000-000000000001","op":"probe","timeoutMs":5000}' | & "$Target/bridge.exe" $tmp.FullName

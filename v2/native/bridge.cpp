@@ -1,153 +1,161 @@
-// Proses privat. Satu thread memegang semua objek EDSDK.
-#define NOMINMAX
+// Satu thread STA untuk seluruh masa hidup kamera. stdout hanya JSON Lines.
+#include "device.hpp"
 #include <windows.h>
 #include <wincrypt.h>
+#include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Data.Json.h>
-#include <EDSDK.h>
 #include <filesystem>
 #include <iostream>
-#include <string>
 #include <regex>
-#include <algorithm>
-using namespace std;
+
+using namespace tj;
+using std::string;
 namespace fs=std::filesystem;
 using winrt::Windows::Data::Json::JsonObject;
-struct Ref {
- EdsBaseRef ptr=nullptr;
- ~Ref(){if(ptr) EdsRelease(ptr);}
+static string id(const JsonObject& q,const wchar_t* key) {
+    auto text=winrt::to_string(q.GetNamedString(key));
+    static const std::regex uuid("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    require(std::regex_match(text,uuid),"INTERNAL");
+    return text;
+}
+static void emit(const string& fields) {
+    std::cout<<"{\"v\":1,"<<fields<<"}"<<std::endl;
+}
+static string encode(const Bytes &bytes) {
+    auto n=static_cast<DWORD>(bytes.size());
+    DWORD length=0, flags=CRYPT_STRING_BASE64|CRYPT_STRING_NOCRLF;
+    require(CryptBinaryToStringA(bytes.data(),n,flags,nullptr,&length),"INTERNAL");
+    string result(length,'\0');
+    require(CryptBinaryToStringA(bytes.data(),n,flags,result.data(),&length),"INTERNAL");
+    result.resize(length);
+    return result;
+}
+static void store(const fs::path& root,const string& token,const Bytes& data) {
+    require(data.size()<=MaxPhoto && jpeg(data),"INVALID_JPEG");
+    auto temp=root/(token+".part"),dest=root/(token+".jpg");
+    auto file=CreateFileW(temp.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+    require(file!=INVALID_HANDLE_VALUE,"WRITE_FAILED");
+    DWORD size=0;
+    bool ok=WriteFile(file,data.data(),static_cast<DWORD>(data.size()),&size,nullptr)
+            && size==data.size() && FlushFileBuffers(file);
+    CloseHandle(file);
+    require(ok && MoveFileExW(temp.c_str(),dest.c_str(),MOVEFILE_WRITE_THROUGH),"WRITE_FAILED");
+}
+struct Bridge {
+    Device& camera;
+    fs::path root;
+    string backend,stream,session,capture;
+    bool probed=false,opened=false,hasFrame=false;
+    Clock::time_point next{},deadline{},lastFrame{};
+    unsigned long long sequence=0;
+    string ids() const {
+        return "\"sessionId\":\""+session+"\",\"captureId\":\""+capture+"\"";
+    }
+    void fail(const string& reason) {
+        if(!capture.empty()){
+            emit("\"type\":\"failed\","+ids()+",\"error\":\""+reason+"\"");
+            capture.clear();
+        } else emit("\"type\":\"state\",\"state\":\"fault\",\"backend\":\""+backend+"\",\"error\":\""+reason+"\"");
+    }
+    bool process(const string& line) {
+        auto q=JsonObject::Parse(winrt::to_hstring(line));
+        auto req=id(q,L"requestId");
+        string prefix="\"type\":\"reply\",\"requestId\":\""+req+"\",";
+        try{
+            auto op=winrt::to_string(q.GetNamedString(L"op"));
+            require(q.GetNamedNumber(L"v")==1 && q.GetNamedNumber(L"timeoutMs")>0,"UNSUPPORTED");
+            string extra;
+            if(op=="probe" && !probed){
+                string model=camera.probe();
+                for(auto& ch:model)if(ch<32 || ch>126 || ch=='"' || ch=='\\')ch=' ';
+                require(!model.empty(),"NO_DEVICE");
+                extra=",\"devices\":[{\"id\":\"0\",\"model\":\""+model+"\"}]";
+                probed=true;
+            }else if(op=="connect" && probed && !opened){
+                require(q.GetNamedString(L"deviceId")==L"0","NO_DEVICE");
+                camera.connect();opened=true;
+                extra=",\"battery\":"+std::to_string(camera.battery);
+            }else if(op=="live.start" && opened && stream.empty()){
+                camera.start();stream=req;lastFrame=Clock::now();hasFrame=false;
+            }else if(op=="live.stop" && opened && capture.empty()){
+                camera.stop();stream.clear();hasFrame=false;
+            }else if(op=="capture" && !stream.empty() && hasFrame && capture.empty()){
+                string sid=id(q,L"sessionId"),cid=id(q,L"captureId");
+                require(session.empty() || session==sid,"STALE_SESSION");
+                camera.poll(false);
+                camera.press(q.GetNamedBoolean(L"autofocus",true));
+                session=sid;capture=cid;
+                deadline=Clock::now()+std::chrono::milliseconds(
+                    static_cast<int>(std::clamp(q.GetNamedNumber(L"timeoutMs"),500.0,30000.0)));
+            }else if(op=="cancel" && !capture.empty() && capture==id(q,L"captureId") && session==id(q,L"sessionId")){
+                emit(prefix+"\"ok\":true");fail("CANCELLED");return false;
+            }else if(op=="close"){
+                emit(prefix+"\"ok\":true");
+                if(!capture.empty())fail("CANCELLED");
+                return false;
+            }else throw std::runtime_error("BUSY");
+            emit(prefix+"\"ok\":true"+extra);
+            return true;
+        }catch(const std::runtime_error& e){
+            emit(prefix+"\"ok\":false,\"error\":\""+e.what()+"\"");
+        }catch(...){emit(prefix+"\"ok\":false,\"error\":\"INTERNAL\"");}
+        if(!capture.empty())fail("CANCELLED");
+        return false;
+    }
+    void tick(){
+        if(!opened || Clock::now()<next)return;
+        next=Clock::now()+(capture.empty()?95ms:35ms);
+        const bool armed=!capture.empty();
+        auto photo=camera.poll(armed);
+        if(armed){
+            require(Clock::now()<deadline,camera.raw?"RAW_ONLY":"TIMEOUT");
+            if(photo.empty())return;
+            store(root,capture,photo);
+            emit("\"type\":\"downloaded\","+ids()+",\"fileToken\":\""+capture+".jpg\",\"bytes\":"+std::to_string(photo.size()));
+            capture.clear();
+            hasFrame=false;
+            lastFrame=Clock::now();
+        }else if(!stream.empty()){
+            auto bytes=camera.frame();
+            require(Clock::now()-lastFrame<9s,"EVF_TIMEOUT");
+            if(bytes.empty())return;
+            require(jpeg(bytes) && bytes.size()<=MaxFrame,"INVALID_JPEG");
+            lastFrame=Clock::now();hasFrame=true;
+            emit("\"type\":\"frame\",\"streamId\":\""+stream+"\",\"seq\":"+std::to_string(++sequence)+",\"jpegBase64\":\""+encode(bytes)+"\"");
+        }
+    }
+    void run(){
+        auto in=GetStdHandle(STD_INPUT_HANDLE);
+        string line;
+        try{
+            while(std::cout.good()){
+                MSG msg;
+                while(PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)){TranslateMessage(&msg);DispatchMessageW(&msg);}
+                DWORD count=0;
+                if(!PeekNamedPipe(in,nullptr,0,nullptr,&count,nullptr))break;
+                if(count){
+                    char chunk[4096];DWORD n=0;
+                    if(!ReadFile(in,chunk,std::min<DWORD>(sizeof chunk,count),&n,nullptr)||!n)break;
+                    for(DWORD i=0;i<n;i++){
+                        if(chunk[i]=='\n'){if(!process(line))return;line.clear();}
+                        else {require(line.size()<4096,"INTERNAL");line+=chunk[i];}
+                    }
+                }
+                tick();Sleep(5);
+            }
+            if(!capture.empty())fail("CANCELLED");
+        }catch(const std::runtime_error& e){fail(e.what());}
+        catch(...){fail("INTERNAL");}
+    }
 };
-static EdsCameraRef camera=nullptr;
-static EdsUInt32 oldOutput,oldSave,oldMode;
-static bool opened=false,live=false,lost=false,changed=false;
-static string stream,session,cap;
-static fs::path root;
-static ULONGLONG deadline;
-static void emit(const string& s){cout<<"{\"v\":1,"<<s<<"}"<<endl;}
-static string ids(){return "\"sessionId\":\""+session+"\",\"captureId\":\""+cap+"\"";}
-static void fail(string why){
- if(!cap.empty())emit("\"type\":\"failed\","+ids()+",\"error\":\""+why+"\"");
- cap.clear();lost=true;
-}
-static bool writeProperty(EdsPropertyID k,EdsUInt32 x){return !EdsSetPropertyData(camera,k,0,sizeof x,&x);}
-static bool getProp(EdsPropertyID k,EdsUInt32& x){return !EdsGetPropertyData(camera,k,0,sizeof x,&x);}
-static EdsError EDSCALLBACK stateEvent(EdsStateEvent e,EdsUInt32, EdsVoid*){
- if(e==kEdsStateEvent_Shutdown)fail("DISCONNECTED");
- if(e==kEdsStateEvent_WillSoonShutDown)EdsSendCommand(camera,kEdsCameraCommand_ExtendShutDownTimer,0);
- if(e==kEdsStateEvent_CaptureError)fail("AF_FAILED");
- return EDS_ERR_OK;
-}
-static EdsError EDSCALLBACK transfer(EdsObjectEvent e,EdsBaseRef obj,EdsVoid*){
- Ref owner{obj};
- if(e!=kEdsObjectEvent_DirItemRequestTransfer||!obj)return EDS_ERR_OK;
- auto item=(EdsDirectoryItemRef)obj;
- EdsDirectoryItemInfo info{};
- if(cap.empty()||EdsGetDirectoryItemInfo(item,&info)||info.size>64000000||!info.size){
-  EdsDownloadCancel(item);fail("STALE_SESSION");return EDS_ERR_OK;
- }
- string ext=fs::path(info.szFileName).extension().string();
- if(_stricmp(ext.c_str(),".jpg")&&_stricmp(ext.c_str(),".jpeg")){
-  EdsDownloadCancel(item);return EDS_ERR_OK; // RAW+JPEG: tunggu JPEG
- }
- EdsStreamRef buf=nullptr;
- auto err=EdsCreateMemoryStream(info.size,&buf);Ref release{buf};
- if(!err)err=EdsDownload(item,info.size,buf);
- if(err){EdsDownloadCancel(item);fail("DISCONNECTED");return EDS_ERR_OK;}
- void *data=nullptr;
- if(EdsDownloadComplete(item)||EdsGetPointer(buf,&data)||!data){fail("INVALID_JPEG");return EDS_ERR_OK;}
- auto tmp=root/(cap+".part"),dst=root/(cap+".jpg");
- HANDLE file=CreateFileW(tmp.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
- DWORD done=0;
- bool ok=file!=INVALID_HANDLE_VALUE&&WriteFile(file,data,(DWORD)info.size,&done,nullptr)&&done==info.size&&FlushFileBuffers(file);
- if(file!=INVALID_HANDLE_VALUE)CloseHandle(file);
- if(ok&&MoveFileExW(tmp.c_str(),dst.c_str(),MOVEFILE_WRITE_THROUGH)){
-  emit("\"type\":\"downloaded\","+ids()+",\"fileToken\":\""+cap+".jpg\",\"bytes\":"+to_string(done));
-  cap.clear();
- }else fail("WRITE_FAILED");
- return EDS_ERR_OK;
-}
-static void frame(){
- EdsStreamRef buf=nullptr;EdsEvfImageRef image=nullptr;
- if(EdsCreateMemoryStream(0,&buf))return;
- Ref b{buf};
- if(EdsCreateEvfImageRef(buf,&image))return;
- Ref i{image};
- if(EdsDownloadEvfImage(camera,image))return;
- EdsUInt64 n=0;void* ptr=nullptr;
- if(EdsGetLength(buf,&n)||!n||n>2500000||EdsGetPointer(buf,&ptr))return;
- DWORD len=0;DWORD flags=CRYPT_STRING_BASE64|CRYPT_STRING_NOCRLF;
- CryptBinaryToStringA((BYTE*)ptr,(DWORD)n,flags,nullptr,&len);
- string jpeg(len,'\0');
- if(!CryptBinaryToStringA((BYTE*)ptr,(DWORD)n,flags,jpeg.data(),&len))return;
- jpeg.resize(len);static unsigned long long seq=0;
- emit("\"type\":\"frame\",\"streamId\":\""+stream+"\",\"seq\":"+to_string(++seq)+",\"jpegBase64\":\""+jpeg+"\"");
-}
-static bool connectCamera(){
- if(!camera||opened||EdsOpenSession(camera))return false;
- opened=true;
- if(EdsSetObjectEventHandler(camera,kEdsObjectEvent_All,transfer,nullptr)||
- EdsSetCameraStateEventHandler(camera,kEdsStateEvent_All,stateEvent,nullptr)||
- !getProp(kEdsPropID_SaveTo,oldSave)||!getProp(kEdsPropID_Evf_OutputDevice,oldOutput)||!getProp(kEdsPropID_Evf_Mode,oldMode))return false;
- changed=true;
- EdsCapacity capacity{0x7fffffff,4096,1};
- return writeProperty(kEdsPropID_SaveTo,kEdsSaveTo_Host)&&!EdsSetCapacity(camera,capacity);
-}
-static string id(JsonObject const& q,wchar_t const* key){
- auto s=winrt::to_string(q.GetNamedString(key));
- if(!regex_match(s,regex("[0-9a-f-]{36}")))throw invalid_argument("id");
- return s;
-}
-static bool command(const string& line){
- auto q=JsonObject::Parse(winrt::to_hstring(line));
- string req=id(q,L"requestId"),op=winrt::to_string(q.GetNamedString(L"op"));
- bool ok=false;string extra,why="BUSY";
- if(q.GetNamedNumber(L"v")!=1)why="UNSUPPORTED";
- else if(op=="probe"){
-  ok=true;extra=camera?",\"devices\":[{\"id\":\"0\",\"model\":\"Canon EOS (USB)\"}]":",\"devices\":[]";
- }else if(op=="connect")ok=connectCamera();
- else if(op=="live.start"&&opened){
-  stream=req;ok=live=writeProperty(kEdsPropID_Evf_Mode,1)&&writeProperty(kEdsPropID_Evf_OutputDevice,oldOutput|kEdsEvfOutputDevice_PC);
- }else if(op=="live.stop"&&opened){live=false;ok=writeProperty(kEdsPropID_Evf_OutputDevice,oldOutput);}
- else if(op=="capture"&&live&&cap.empty()){
-  session=id(q,L"sessionId");cap=id(q,L"captureId");deadline=GetTickCount64()+14000;
-  ok=!EdsSendCommand(camera,kEdsCameraCommand_PressShutterButton,kEdsCameraCommand_ShutterButton_Completely);
-  EdsSendCommand(camera,kEdsCameraCommand_PressShutterButton,kEdsCameraCommand_ShutterButton_OFF);
-  if(!ok){cap.clear();why="AF_FAILED";lost=true;}
- }else if(op=="cancel"&&cap==id(q,L"captureId")&&session==id(q,L"sessionId"))ok=true;
- else if(op=="close")ok=true;
- emit("\"type\":\"reply\",\"requestId\":\""+req+"\",\"ok\":"+(ok?"true"+extra:"false,\"error\":\""+why+"\""));
- if(op=="cancel"&&ok)fail("CANCELLED");
- return op!="close";
-}
-int wmain(int argc,wchar_t** argv){
- if(argc!=2)return 2;
- SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_APPLICATION_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
- winrt::init_apartment(winrt::apartment_type::single_threaded);
- root=argv[1];
- if(EdsInitializeSDK())return 3;
- EdsCameraListRef list=nullptr;
- if(!EdsGetCameraList(&list)){
-  EdsUInt32 count=0;
-  if(!EdsGetChildCount(list,&count)&&count==1)EdsGetChildAtIndex(list,0,&camera);
-  EdsRelease(list);
- }
- auto in=GetStdHandle(STD_INPUT_HANDLE);ULONGLONG next=0;
- try{
-  while(!lost){
-   MSG msg;while(PeekMessage(&msg,nullptr,0,0,PM_REMOVE)){TranslateMessage(&msg);DispatchMessage(&msg);}
-   EdsGetEvent();
-   DWORD bytes=0;if(!PeekNamedPipe(in,nullptr,0,nullptr,&bytes,nullptr))break;
-   if(bytes){
-    string line;if(!getline(cin,line)||line.size()>4096||!command(line))break;
-   }
-   auto now=GetTickCount64();
-   if(!cap.empty()&&now>deadline)fail("TIMEOUT");
-   if(live&&cap.empty()&&!lost&&now>=next){frame();next=now+120;}
-   Sleep(8);
-  }
- }catch(...){fail("INTERNAL");}
- if(!cap.empty())fail("CANCELLED");
- if(changed){writeProperty(kEdsPropID_Evf_OutputDevice,oldOutput);writeProperty(kEdsPropID_Evf_Mode,oldMode);writeProperty(kEdsPropID_SaveTo,oldSave);}
- if(opened)EdsCloseSession(camera);
- if(camera)EdsRelease(camera);
- EdsTerminateSDK();return 0;
+int wmain(int argc,wchar_t** argv) {
+    if(argc!=3 || (wcscmp(argv[1],L"--usb") && wcscmp(argv[1],L"--edsdk")))return 2;
+    SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);
+    try{
+        winrt::init_apartment(winrt::apartment_type::single_threaded);
+        bool usb=wcscmp(argv[1],L"--usb")==0;
+        auto camera=usb?makeUsb():makeSdk();
+        Bridge{*camera,fs::path(argv[2]),usb?"usb":"canon"}.run();
+        return 0;
+    }catch(...){return 3;}
 }

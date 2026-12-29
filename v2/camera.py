@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import uuid
 from pathlib import Path
 
@@ -15,6 +16,47 @@ from PIL import Image
 from tools.simulate import chart
 
 BRIDGE = Path(sys.executable).parent / "canon" / "bridge.exe"
+
+
+ERRORS = {
+    "SDK_MISSING": "Runtime Canon tidak ditemukan. Pilih USB Windows atau pasang EDSDK x64 resmi.",
+    "SDK_ARCH": "EDSDK bukan x64. Gunakan folder EDSDK_64/Dll.",
+    "SDK_INCOMPATIBLE": "Versi EDSDK tidak cocok. Gunakan runtime Canon x64 seri 13 yang mendukung R50.",
+    "SDK_DEPENDENCY": "Gagal memuat runtime. Periksa EDSDK.dll dan EdsImage.dll x64 dari paket yang sama.",
+    "SDK_ERROR": "Perintah EDSDK gagal. Pastikan kamera dalam mode foto dan siap.",
+    "NO_DEVICE": "EOS R50 belum terdeteksi. Periksa kabel data, mode USB Impor foto/kendali jarak jauh dan daya kamera.",
+    "MULTIPLE": "Hubungkan satu kamera saja.",
+    "DISCONNECTED": "Koneksi terputus. Sambungkan ulang kabel USB dan coba lagi.",
+    "BUSY": "Kamera sibuk. Tutup EOS Utility, aplikasi kamera lain dan menu kamera, lalu coba lagi.",
+    "CAPTURE_FAILED": "Kamera gagal memotret. Periksa fokus, kartu memori dan setelan pemotretan.",
+    "AF_FAILED": "Autofokus gagal. Periksa cahaya dan fokus lensa.",
+    "CARD": "Periksa kartu memori kamera.",
+    "PHOTO_MODE": "Gunakan mode foto, bukan video.",
+    "RAW_ONLY": "Tidak menerima JPEG. Pilih kualitas JPEG Large di kamera.",
+    "STALE_SESSION": "Transfer tidak terikat ke sesi ini. Tunggu kamera selesai, lalu sambungkan ulang.",
+    "EVF_TIMEOUT": "Live View belum mengirim gambar. Periksa mode foto, tutup menu kamera dan sambungkan ulang.",
+    "TIMEOUT": "Batas waktu transfer terlewati. Periksa kamera sebelum menjepret lagi.",
+    "INVALID_JPEG": "JPEG dari kamera tidak valid.",
+    "WRITE_FAILED": "Tidak bisa menyimpan JPEG. Periksa ruang disk dan izin folder.",
+    "USB_COMMAND": "R50 menolak perintah USB. Gunakan mode foto tunggal dan kualitas JPEG.",
+    "USB_PROPERTIES": "Pengaturan transfer USB tidak terbaca. Periksa mode koneksi atau gunakan EDSDK resmi.",
+    "PTP_DATA": "Paket USB tidak lengkap. Hubungkan kamera langsung ke laptop.",
+    "WPD": "Driver Windows tidak dapat meneruskan perintah kamera. Periksa Portable Devices atau gunakan EDSDK.",
+    "UNSUPPORTED": "Driver belum mendukung perintah USB ini. Gunakan EDSDK resmi.",
+}
+
+
+def problem(code):
+    return ValueError(
+        ERRORS.get(code, "Perintah kamera gagal.") + " [" + str(code) + "]"
+    )
+
+
+def has_runtime():
+    return all(
+        (BRIDGE.parent / "runtime" / file).is_file()
+        for file in ("EDSDK.dll", "EdsImage.dll")
+    )
 
 
 def uuid4():
@@ -87,18 +129,38 @@ def simulator(root):
 
 
 class Camera:
-    def __init__(self, sim):
+    def __init__(self, sim, backend="usb", autofocus=True):
+        if not sim and backend not in ("usb", "edsdk"):
+            raise ValueError("Pilih jalur kamera asli")
+        self.backend = "sim" if sim else backend
+        self.autofocus = autofocus
+        self.ready = threading.Event()
+        self.fault = None
+        self.last_frame = 0.0
         if not sim and not BRIDGE.is_file():
             raise ValueError("Bridge Canon tidak tersedia. Gunakan Manual.")
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         args = (
             [sys.executable]
-            + ([] if getattr(sys, "frozen", False) else [str(Path(__file__).parent / "studio.py")])
+            + (
+                []
+                if getattr(sys, "frozen", False)
+                else [str(Path(__file__).parent / "studio.py")]
+            )
             + ["--sim"]
             if sim
-            else [str(BRIDGE)]
+            else [str(BRIDGE), "--" + backend]
         )
+        try:
+            self._launch(args)
+        except OSError as e:
+            self.tmp.cleanup()
+            raise ValueError(
+                "Bridge tidak dapat dijalankan. Ekstrak ulang ZIP lengkap."
+            ) from e
+
+    def _launch(self, args):
         self.proc = subprocess.Popen(
             args + [str(self.root)],
             stdin=subprocess.PIPE,
@@ -112,9 +174,22 @@ class Camera:
         self.seq = 0
         threading.Thread(target=self.reader, daemon=True).start()
         try:
-            self.model = self.request("probe")["devices"][0]["model"]
-            self.request("connect", deviceId="0")
+            devices = self.request("probe").get("devices", [])
+            if not devices:
+                raise problem("NO_DEVICE")
+            if len(devices) != 1:
+                raise problem("MULTIPLE")
+            device = devices[0]
+            self.model = device["model"]
+            if self.backend != "sim" and "EOS R50" not in self.model.upper():
+                raise ValueError(
+                    "Perangkat bukan EOS R50. Periksa kamera yang terhubung."
+                )
+            opened = self.request("connect", deviceId=device["id"])
+            self.battery = opened.get("battery", -1)
             self.request("live.start")
+            if not self.ready.wait(11) or not self.frame or not self.stream:
+                raise problem(self.fault or "EVF_TIMEOUT")
         except Exception:
             self.close()
             raise
@@ -129,29 +204,56 @@ class Camera:
                 if obj["v"] != 1:
                     break
                 if obj["type"] == "frame":
-                    if self.stream and obj["streamId"] == self.stream and obj["seq"] > self.seq:
-                        base64.b64decode(obj["jpegBase64"], validate=True)
+                    if (
+                        self.stream
+                        and obj["streamId"] == self.stream
+                        and obj["seq"] > self.seq
+                    ):
+                        data = base64.b64decode(obj["jpegBase64"], validate=True)
+                        with Image.open(io.BytesIO(data), formats=["JPEG"]) as im:
+                            if im.width * im.height > 16000000:
+                                raise problem("INVALID_JPEG")
+                            im.verify()
                         self.frame = obj["jpegBase64"]
                         self.seq = obj["seq"]
+                        self.last_frame = time.monotonic()
+                        self.ready.set()
                 elif obj["type"] == "state":
                     if obj.get("state") in ("fault", "disconnected"):
+                        self.fault = obj.get("error", "DISCONNECTED")
                         break
                 else:
                     self.events.put_nowait(obj)
-        except Exception:
-            pass
+        except (
+            ValueError,
+            TypeError,
+            KeyError,
+            queue.Full,
+            OSError,
+            Image.DecompressionBombError,
+        ):
+            self.fault = "INVALID_JPEG"
         finally:
             self.stream = None
+            if hasattr(self, "ready"):
+                self.ready.set()
             if not self.events.full():
                 self.events.put_nowait(None)
 
+    def latest(self):
+        if not self.stream:
+            raise problem(self.fault or "DISCONNECTED")
+        if time.monotonic() - self.last_frame > 12:
+            raise problem("EVF_TIMEOUT")
+        return self.frame
+
     def next(self):
         try:
-            e = self.events.get(timeout=16)
+            e = self.events.get(timeout=30)
         except queue.Empty:
-            raise ValueError("TIMEOUT • sambungkan kembali") from None
+            raise problem("TIMEOUT") from None
         if not e:
-            raise ValueError("Kamera terputus")
+            raise problem(getattr(self, "fault", None) or "DISCONNECTED")
         return e
 
     def request(self, op, **kw):
@@ -159,17 +261,25 @@ class Camera:
         if op == "live.start":
             self.stream = rid
         self.proc.stdin.write(
-            (json.dumps(dict(v=1, op=op, requestId=rid, timeoutMs=15000, **kw)) + "\n").encode()
+            (
+                json.dumps(dict(v=1, op=op, requestId=rid, timeoutMs=25000, **kw))
+                + "\n"
+            ).encode()
         )
         self.proc.stdin.flush()
         e = self.next()
         if e.get("type") != "reply" or e.get("requestId") != rid or not e.get("ok"):
-            raise ValueError(e.get("error", "Balasan kamera tidak cocok"))
+            raise problem(e.get("error", "STALE_SESSION"))
         return e
 
     def capture(self, session):
         cap = uuid4()
-        self.request("capture", sessionId=session, captureId=cap)
+        self.request(
+            "capture",
+            sessionId=session,
+            captureId=cap,
+            autofocus=getattr(self, "autofocus", True),
+        )
         e = self.next()
         if (
             e.get("type") != "downloaded"
@@ -177,13 +287,17 @@ class Camera:
             or e.get("sessionId") != session
             or e.get("fileToken") != cap + ".jpg"
         ):
-            raise ValueError(e.get("error", "Transfer tidak cocok"))
+            raise problem(e.get("error", "STALE_SESSION"))
         p = self.root / (cap + ".jpg")
         if p.is_symlink() or not 0 < p.stat().st_size == e["bytes"] <= 64000000:
             raise ValueError("Ukuran JPEG tidak sesuai")
-        with Image.open(p, formats=["JPEG"]) as im:
+        data = p.read_bytes()
+        with Image.open(io.BytesIO(data), formats=["JPEG"]) as im:
+            if im.width * im.height > 50000000 or min(im.size) < 80:
+                raise problem("INVALID_JPEG")
             im.load()
-        return p.read_bytes()
+        p.unlink()
+        return data
 
     def close(self):
         try:
