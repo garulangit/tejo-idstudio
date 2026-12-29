@@ -1,5 +1,8 @@
-import tempfile, time, hashlib
+import hashlib
+import tempfile
+import time
 from pathlib import Path
+
 from studio import Project
 
 with tempfile.TemporaryDirectory() as tmp:

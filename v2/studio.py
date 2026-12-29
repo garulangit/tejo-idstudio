@@ -1,10 +1,27 @@
 """Worker lokal satu penulis. Satu proses per proyek."""
 
-import base64, contextlib, csv, hashlib, io, json, os, re, shutil, sqlite3, sys, tempfile, time, uuid, zipfile
+import base64
+import contextlib
+import csv
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import sqlite3
+import sys
+import tempfile
+import time
+import uuid
+import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
-from PIL import Image, ImageOps
+
 from openpyxl import load_workbook
+from PIL import Image, ImageOps
+
+from camera import BRIDGE, Camera, simulator
 from renderer import render as R
 
 HERE = Path(__file__).resolve().parent
@@ -79,7 +96,7 @@ def validate(data):
     need(
         isinstance(n, str)
         and re.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]{0,47}", n)
-        and not re.fullmatch("CON|NUL|AUX|PRN|COM[0-9]|LPT[0-9]", n, re.I),
+        and not re.fullmatch("CON|NUL|AUX|PRN|COM[0-9]|LPT[0-9]", n, re.IGNORECASE),
         "Gunakan NIK teks yang aman, termasuk nol awal",
     )
     need(len(rest) == 5 and all(rest[:3]), "Lengkapi nama, jabatan dan operator")
@@ -262,7 +279,7 @@ class Project:
         for line, row in enumerate(it, 2):
             if not any(x is not None and str(x).strip() for x in row):
                 continue
-            r = dict(zip(headers, [str(x).strip() if x is not None else "" for x in row]))
+            r = dict(zip(headers, [str(x).strip() if x is not None else "" for x in row],strict=False))
             n = r.get("NIK", "")
             item = dict(line=line, n=n, error="", done=False)
             self.batch.append(item)
@@ -591,3 +608,127 @@ def restore(src, parent):
     for (h,) in p.q("select h from asset union select h from inbox"):
         p.original(h)
     return p
+
+
+class Worker:
+    p = None
+    camera = None
+
+    def stop(self):
+        if self.camera:
+            self.camera.close()
+            self.camera = None
+
+    def call(self, op, a):
+        p = self.p
+        result = None
+        if op == "info":
+            return dict(formats=FORMATS, canon=BRIDGE.is_file(), impact=IMPACT.exists())
+        if op == "format":
+            need(a["format"] in FORMATS, "Format tidak dikenal")
+            write(Path(a["file"]), (HERE / "formats" / a["format"]).read_bytes())
+            return
+        if op in ("create", "open", "restore"):
+            self.stop()
+            if p:
+                p.close()
+                self.p = None
+            self.p = p = (
+                restore(a["source"], a["folder"])
+                if op == "restore"
+                else Project(
+                    a["folder"], a["name"].strip() if op == "create" else "", a.get("sim", False)
+                )
+            )
+            return dict(root=str(p.root), state=p.state())
+        need(p, "Buka proyek dahulu")
+        if op == "select":
+            result = p.select(a["n"], a["retake"])
+        elif op == "edit":
+            need(not p.active, "Selesaikan sesi")
+            p.approve(a["d"], replace=True)
+        elif op == "manual":
+            result = p.candidate(photo(Path(a["file"])))
+        elif op == "preview":
+            result = p.preview(a["index"], a["crop"])
+        elif op == "finish":
+            p.finish(a.get("token"))
+            self.stop()
+        elif op == "watch":
+            self.stop()
+            p.monitor(a.get("folder"))
+        elif op == "inbox":
+            need(p.q("select 1 from inbox where h=?", (a["h"],)).fetchone(), "Foto tidak tersedia")
+            result = p.candidate(p.original(a["h"]))
+        elif op == "scan":
+            p.scan()
+            return dict(inbox=p.state()["inbox"], pending=len(p.pending))
+        elif op == "connect":
+            self.stop()
+            p.monitor(None)
+            self.camera = Camera(p.sim)
+            result = self.camera.model
+        elif op == "stop":
+            self.stop()
+        elif op in ("capture", "frame"):
+            try:
+                need(self.camera and self.camera.stream, "Sambungkan kamera")
+                if op == "frame":
+                    return self.camera.frame
+                need(p.active, "Pilih kru")
+                result = p.candidate(self.camera.capture(p.session))
+            except Exception:
+                self.stop()
+                raise
+        elif op == "inspect":
+            result = p.inspect(a["file"], a.get("folder"))
+        elif op == "process":
+            need(not p.active, "Selesaikan sesi dahulu")
+            p.process(20)
+            result = [dict(done=i["done"], error=i["error"]) for i in p.batch]
+        elif op == "corrections":
+            out = io.StringIO()
+            w = csv.writer(out)
+            w.writerow(["Baris", "NIK", "Koreksi"])
+            for i in p.batch:
+                if i["error"]:
+                    w.writerow([i["line"], "'" + i["n"], "'" + i["error"]])
+            write(Path(a["file"]), out.getvalue().encode("utf-8-sig"))
+        elif op == "tick":
+            if not p.tick():
+                return None
+        elif op == "pause":
+            p.paused = not p.paused
+        elif op == "retry":
+            with p.db:
+                p.q("update job set state='Antre' where state not in ('Siap cetak','Simulasi')")
+        elif op == "backup":
+            result = p.backup(a["folder"])
+        elif op == "export":
+            result = p.export(a["folder"], a["mode"], a["selection"], a["partial"])
+        else:
+            raise ValueError("Perintah tidak dikenal")
+        return dict(state=p.state(), result=result)
+
+
+if __name__ == "__main__":
+    if "--sim" in sys.argv:
+        simulator(Path(sys.argv[-1]))
+    else:
+        worker = Worker()
+        try:
+            for line in sys.stdin.buffer:
+                try:
+                    req = json.loads(line)
+                    answer = dict(value=worker.call(req["op"], req["a"]))
+                except Exception as e:
+                    answer = dict(
+                        error=str(e)
+                        if isinstance(e, ValueError)
+                        else "Periksa berkas, izin folder, kunci proyek dan ruang disk ("
+                        + type(e).__name__
+                        + ")"
+                    )
+                print(json.dumps(answer), flush=True)
+        finally:
+            worker.stop()

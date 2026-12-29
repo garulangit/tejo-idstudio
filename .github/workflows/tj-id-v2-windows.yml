@@ -1,0 +1,53 @@
+name: TJ ID Studio v2
+on:
+  workflow_dispatch:
+  push:
+    branches: [v2-rebuild]
+  pull_request:
+    branches: [work]
+    paths: ['v2/**', '.github/workflows/tj-id-v2-windows.yml']
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: v2
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - if: runner.os == 'Linux'
+        run: |
+          npm ci --no-audit
+          npm run setup
+          python -B tools/check_kit.py
+          npm run lint
+          npm run build
+          npm test
+          python tools/simulate.py --out sample/Batch --count 600 --delay 0
+          npm run soak
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./build.ps1
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: TJ-ID-Studio-v2-win-x64-portable
+          path: |
+            v2/release/*.zip
+            v2/release/*.txt
+          if-no-files-found: error
+          retention-days: 14
