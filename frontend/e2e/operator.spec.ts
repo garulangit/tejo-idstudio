@@ -26,9 +26,13 @@ test("Alur operator lokal, pemulihan dan tema", async ({ page }, testInfo) => {
       : route.abort(),
   );
   page.on("dialog", (d) => d.accept());
-  const button = (name: string) =>
-    page.getByRole("button", { name, exact: true });
+  let operation = "Startup";
+  const button = (name: string) => {
+    operation = name;
+    return page.getByRole("button", { name, exact: true });
+  };
   const shot = async (name: string) => {
+    operation = name;
     await page.screenshot({
       path: testInfo.outputPath(name + ".png"),
       fullPage: name !== "04-bukti",
@@ -112,6 +116,21 @@ test("Alur operator lokal, pemulihan dan tema", async ({ page }, testInfo) => {
     await page.evaluate(() => (document.body.style.zoom = "1.25"));
     await shot("06-zoom");
     expect(errors).toEqual([]);
+  } catch (err) {
+    const detail = String(err)
+      .replace(/https?:\/\/\S+/g, "[local]")
+      .replace(/\s+/g, " ")
+      .slice(0, 600);
+    console.log(
+      "E2E_FAILURE",
+      operation,
+      detail,
+      (err as Error).stack
+        ?.split("\n")
+        .filter((line) => line.includes("operator.spec.ts"))
+        .at(-1),
+    );
+    throw err;
   } finally {
     if (child.exitCode === null && page.url().startsWith("http://127.0.0.1:")) {
       const exited = once(child, "exit");

@@ -9,6 +9,8 @@ function Invoke-Checked {
         & $File @Argv 2>&1 | Tee-Object -Variable Lines | Out-Host
         $Code = $LASTEXITCODE
         if ($Code -ne 0) {
+            $UiError = ($Lines | ForEach-Object { "$_" } | Where-Object { $_ -match 'E2E_FAILURE' -and $_ -notmatch '(?i)https?://|token|password|secret|signature=' } | Select-Object -First 1)
+            if($UiError){ Write-Host "::error title=Playwright::$UiError" }
             $Details = ($Lines | ForEach-Object { "$_" } |
               Where-Object { $_ -match '(?i)error|failed|exception|assert|traceback|not found|app[\/].+py|tests[\/].+py' -and $_ -notmatch '(?i)https?://|token|password|secret|authorization|signature=' } |
               Select-Object -Last 12) -join ' / '

@@ -235,6 +235,7 @@ def launch(stack):
     hub = Hub(args.data, args.backup)
     sock = socket.socket()
     sock.bind(("127.0.0.1", args.port))
+    sock.listen(64)  # Accept queued browser connections before publishing the local port.
     port = sock.getsockname()[1]
     token = secrets.token_urlsafe()
     url = f"http://127.0.0.1:{port}/#{token}"

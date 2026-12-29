@@ -61,3 +61,7 @@ Hasil verify_batch dan restore penuh di Linux (239,33 dtk, exit 0) cocok untuk 6
 ### 2dc7c68 · work · 2026-12-29 05:36 UTC
 
 Windows 52457225597 gagal membuka kegiatan uji. Jalur alternatif direproduksi di Linux (1 gagal). Root dinormalisasi setelah pemeriksaan tautan. pytest tests/test_base.py PASS 4/0/0 dalam 2,31 dtk dan --self-test exit 0. Periksa ulang Actions.
+
+### 9acf8eb · work · 2026-12-29 05:40 UTC
+
+Run 52457682962 lolos --self-test sumber dan EXE Windows, gagal E2E Playwright. Tambahkan diagnostik tahap browser dan lindungi jeda antara port diumumkan dan Uvicorn siap. Pemeriksaan Linux 32 pytest dan E2E lulus pada 9acf8eb.
