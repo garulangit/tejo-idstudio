@@ -13,3 +13,7 @@ Snapshot awal memuat kit dan belum memuat executable. Sumber acuan berada pada b
 | 07 | kandidat v1.0 dan verifikasi | Belum dikerjakan |
 
 Tambahkan satu catatan setiap fase. Tuliskan waktu, basis SHA, branch, perubahan, perintah dan hasil pengujian, temuan, perbaikan, sisa kerja, serta penyimpanan terakhir yang telah dikonfirmasi. Hindari nama asli, NIK dan path komputer operator. Simpan perubahan sebelum tugas dihentikan. Catatan berikutnya boleh menunjuk SHA commit sebelumnya agar tidak mengacu pada hash dirinya sendiri.
+
+## 01 — Fondasi desktop lokal · 2026-12-29 04:57 UTC · work · basis 5176e39
+
+Linux Python 3.12.14, Node 24.22.3. main remote = 5176e39. Setup npm gagal di cache home, berhasil dengan cache workspace. tools/check_kit.py PASS (3 PDF, 600 baris, 1800 layout, Oswald). python -m pytest -q PASS 2/0/0 (1,52 dtk), npm --prefix frontend run build PASS (exit 0). API, buka ulang, lock, izin, preview sintetis. CDN Chromium 403, gunakan Chromium sistem untuk E2E. Checkpoint lokal. Berikutnya impor.

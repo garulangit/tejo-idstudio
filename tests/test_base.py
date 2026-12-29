@@ -1,0 +1,38 @@
+import pytest
+from app.main import Hub, api
+from app.core import Store, BASE
+from fastapi.testclient import TestClient
+
+
+def test_api(tmp_path):
+    hub = Hub(tmp_path)
+    try:
+        with pytest.raises(ValueError):
+            Hub(tmp_path)
+        with TestClient(api(hub, 6001, "test"), base_url="http://127.0.0.1:6001") as c:
+            assert c.get("/api/events").status_code == 403
+            c.headers.update({"x-studio": "test"})
+            for h in [{"host": "evil"}, {"origin": "https://evil"}]:
+                assert c.post("/api/health", json={}, headers=h).status_code == 403
+            assert c.post(
+                "/api/open", json={"data": dict(name="Uji", demo=True)}
+            ).json()["demo"]
+            assert c.post("/api/preflight", json={}).json()["templates"] == 3
+            assert c.post("/api/sample", json={}).json().startswith("iVBOR")
+    finally:
+        hub.close()
+    with pytest.raises(ValueError):
+        Store(tmp_path / "Uji - Uji", False)
+    store = Store(tmp_path / "Uji - Uji", True)
+    assert store.db.execute("pragma foreign_keys").fetchone()[0] == 1
+    store.close()
+
+
+def test_root(tmp_path):
+    for root in [BASE, BASE.anchor]:
+        with pytest.raises(ValueError):
+            Store(root, True)
+    f = tmp_path / "file"
+    f.touch()
+    with pytest.raises(OSError):
+        Store(f, True)
