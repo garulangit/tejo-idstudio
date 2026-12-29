@@ -21,3 +21,7 @@ Linux Python 3.12.14, Node 24.22.3. main remote = 5176e39. Setup npm gagal di ca
 ## 02 — Karyawan dan presensi · 2026-12-29 04:59 UTC · work · basis 71dfcc7
 
 Linux. python -m pytest -q PASS 4/0/0 (1,89 dtk), npm --prefix frontend run build PASS exit 0. T01/T02 impor ulang 600, bentrok, transaksi paralel, lewati dan ganti hari. Checkpoint lokal. Berikutnya kunci sesi dan watcher.
+
+## 03 — Studio, transfer, karantina · 2026-12-29 05:02 UTC · work · basis 62e9a0b
+
+Linux. python -m pytest -q PASS 6/0/0 (18,24 dtk), build Vue PASS exit 0. T02/T03 sesi ganda ditolak, lima mode simulate.py dengan proses terpisah, nama berulang, terlambat, pending dan buka ulang. T11 NOT_RUN. Checkpoint lokal. Berikutnya pratinjau.

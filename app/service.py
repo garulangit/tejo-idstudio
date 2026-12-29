@@ -1,3 +1,4 @@
+from .capture import Camera
 from .people import People
 from .core import Store, require
 from tools.simulate import chart
@@ -6,9 +7,21 @@ from io import BytesIO
 import base64, json
 
 
-class Studio(People, Store):
+class Studio(Camera, People, Store):
+    def __init__(self, root, demo, live=False):
+        super().__init__(root, demo)
+        self.init_camera(live)
+
+    def close(self):
+        if getattr(self, "observer", None):
+            self.stop.set()
+            self.observer.stop()
+            self.observer.join()
+            self.monitor.join()
+        super().close()
+
     def state(self):
-        return dict(super().state(), people=self.roster())
+        return dict(super().state(), people=self.roster(), **self.camera_state())
 
     def sample(self):
         with rr.render(
@@ -23,7 +36,7 @@ class Studio(People, Store):
         actions = {
             **{
                 k: getattr(self, k)
-                for k in "history save preview_import commit_import checkin queue".split()
+                for k in "gallery thumb start manual link session_action history save preview_import commit_import checkin queue".split()
             },
             "state": self.state,
             "preflight": self.preflight,
@@ -35,7 +48,14 @@ class Studio(People, Store):
             if cached:
                 return json.loads(cached["result"])
             result = actions[action](**data)
-            if action not in ("state", "preflight", "sample"):
+            if action not in (
+                "state",
+                "gallery",
+                "thumb",
+                "history",
+                "preflight",
+                "sample",
+            ):
                 self.db.execute(
                     "insert into requests values(?,?)", (key, json.dumps(result))
                 )

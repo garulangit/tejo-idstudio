@@ -48,7 +48,9 @@ class Hub:
             if action == "open":
                 name = ("Uji - " if data["demo"] else "Kru - ") + safe(data["name"])
                 if not self.studio:
-                    self.studio = Studio(self.base / name, bool(data["demo"]))
+                    self.studio = Studio(
+                        self.base / name, bool(data["demo"]), live=True
+                    )
                 require(
                     self.studio.root.name == name,
                     "Tutup aplikasi untuk berganti kegiatan.",
