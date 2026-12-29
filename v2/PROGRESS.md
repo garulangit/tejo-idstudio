@@ -55,3 +55,7 @@ fbf25f9 diuji di Chromium, 48 gambar sintetis dan 600 pasang render simulasi lok
 ## 2.1 fase 8 · Verifikasi SDK Canon lokal dan kendali kamera · dari 086a2cc
 
 Audit 247 entri SDK 13.20.10. Kedua DLL x64 tanpa Authenticode. Pengguna mengonfirmasi sumber portal Canon. SHA256 disematkan di bridge dan diverifikasi saat impor lokal. SDK tidak masuk Git. Tes impor ZIP asli lokal lulus. Lint dan 29 tes Python lulus. Uji ABI sintetis, BUSY, AF dan ISO menunggu Windows. Kemampuan perangkat fisik belum diuji. Lanjutkan UI, pengujian dan dokumentasi.
+
+## 2.1 fase 8a · Isolasi definisi kompilasi DLL pengujian · dari 0373b0f
+
+Pada 0373b0f bridge dan test_bridge terkompilasi. DLL uji gagal karena definisi sintetis tidak diteruskan ke target test_runtime. Isolasi target pengujian dengan TJ_SYNTHETIC_ONLY. Periksa ulang Windows di Actions.

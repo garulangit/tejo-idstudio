@@ -15,6 +15,7 @@ target_link_libraries(bridge PRIVATE windowsapp crypt32 PortableDeviceGuids ole3
 option(TJ_TEST_DLL "Buat DLL kontrak sintetis khusus pengujian" OFF)
 if(TJ_TEST_DLL)
   add_library(test_runtime SHARED test_runtime.cpp)
+  target_compile_definitions(test_runtime PRIVATE TJ_SYNTHETIC_ONLY)
   add_executable(test_bridge bridge.cpp sdk.cpp windows_usb.cpp)
   target_compile_definitions(test_bridge PRIVATE TJ_SYNTHETIC_ONLY)
   target_link_libraries(test_bridge PRIVATE windowsapp crypt32 PortableDeviceGuids ole32)
