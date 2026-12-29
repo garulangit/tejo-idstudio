@@ -21,7 +21,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.core import BASE, Lock, day, probe, require, safe, uid
+from app.core import BASE, Lock, day, local_root, probe, require, safe, uid
 from app.service import Studio
 from app.smoke import smoke
 
@@ -33,7 +33,7 @@ class Hub:
     def __init__(self, base, backup=None, picker=None):
         self.backup = backup
         self.picker = picker
-        self.base = Path(base).absolute()
+        self.base = local_root(base)
         require(
             self.base.parent != self.base and not self.base.resolve().is_relative_to(BASE),
             "Pilih folder data khusus di luar aplikasi.",

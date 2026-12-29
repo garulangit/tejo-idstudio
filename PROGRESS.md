@@ -45,3 +45,7 @@ Linux. PyInstaller onedir, app/main.py --diagnostics, --self-test dari sumber da
 ## Verifikasi 8d40c74 · work
 
 Linux PASS 31 pytest (55,16 dtk), 2 Vitest, 1 Playwright (24,2 dtk), kit dan self-test onedir. Pemulihan penuh terkonfirmasi. Windows run 52456757643 FAIL setelah instalasi, tanpa artefak. Host log Actions ditolak oleh proxy. Tambahkan anotasi per langkah lalu uji ulang dari branch work.
+
+### 2dc7c68 · work · 2026-12-29 05:36 UTC
+
+Windows 52457225597 gagal membuka kegiatan uji. Jalur alternatif direproduksi di Linux (1 gagal). Root dinormalisasi setelah pemeriksaan tautan. pytest tests/test_base.py PASS 4/0/0 dalam 2,31 dtk dan --self-test exit 0. Periksa ulang Actions.

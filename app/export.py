@@ -125,7 +125,7 @@ def merge(paths, dest, rows, kind, check):
 
 
 def package(root, id, spec):
-    root = Path(root)
+    root = Path(root).resolve()
     rows = spec["rows"]
     demo = spec["demo"]
     require(rows and all(r["person"]["demo"] == demo for r in rows))

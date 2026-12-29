@@ -22,7 +22,13 @@ def smoke(port, token):
                 conn.request("GET", "/")
             response = conn.getresponse()
             raw = response.read()
-            require(response.status == 200, "Gagal memeriksa " + str(action))
+            if response.status != 200:
+                detail = (
+                    json.loads(raw)
+                    if response.status in (409, 422, 500)
+                    else "Cek konfigurasi server."
+                )
+                raise ValueError(f"Gagal memeriksa {action} ({response.status}) {detail}")
             return json.loads(raw) if action else raw
         finally:
             conn.close()

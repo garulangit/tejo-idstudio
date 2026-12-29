@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { mkdtempSync, existsSync } from "node:fs";
+import { mkdtempSync, existsSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { spawn } from "node:child_process";
@@ -12,7 +12,7 @@ const venv = join(
     : ".venv/bin/python",
 );
 test("Alur operator lokal, pemulihan dan tema", async ({ page }, testInfo) => {
-  const data = mkdtempSync(join(tmpdir(), "tj-e2e-"));
+  const data = realpathSync.native(mkdtempSync(join(tmpdir(), "tj-e2e-")));
   const child = spawn(
     existsSync(venv) ? venv : "python",
     ["app/main.py", "--headless", "--data", data],

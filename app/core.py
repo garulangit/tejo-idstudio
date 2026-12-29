@@ -83,6 +83,15 @@ def atomic(path, data):
     os.replace(tmp, path)
 
 
+def local_root(path):
+    candidate = Path(path).absolute()
+    require(
+        not candidate.is_symlink() and not candidate.is_junction(),
+        "Folder tertaut tidak diizinkan.",
+    )
+    return candidate.resolve()
+
+
 def probe(path):
     require(
         not path.is_symlink() and not path.is_junction(),
@@ -150,7 +159,7 @@ def migrate(db, root):
 
 class Store:
     def __init__(self, root, demo):
-        self.root = Path(root).absolute()
+        self.root = local_root(root)
         require(
             not self.root.resolve().is_relative_to(BASE)
             and self.root.parent != self.root

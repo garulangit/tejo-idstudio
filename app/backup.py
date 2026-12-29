@@ -60,7 +60,7 @@ def inspect(db):
 
 
 def backup(root, destination, id):
-    root = Path(root)
+    root = Path(root).resolve()
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
     final = destination / (id + ".zip")

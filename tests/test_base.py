@@ -47,3 +47,13 @@ def test_picker(tmp_path):
         assert h.dispatch("pick", {"data": {"backup": True}})["backup"] == str(tmp_path / "other")
     finally:
         h.close()
+
+
+def test_normalized_root(tmp_path):
+    (tmp_path / "alias").mkdir()
+    h = Hub(tmp_path / "alias" / ".." / "data")
+    try:
+        assert h.dispatch("open", {"data": {"name": "Uji", "demo": True}})["demo"]
+        assert h.studio.inbox == h.studio.inbox.resolve()
+    finally:
+        h.close()
