@@ -1,4 +1,4 @@
-name: TJ ID Studio v2
+name: Tejo Card Studio 2.1
 on:
   workflow_dispatch:
   push:
@@ -61,9 +61,10 @@ jobs:
       - if: runner.os == 'Windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: TJ-ID-Studio-v2-win-x64-portable
+          name: Tejo-Card-Studio-v2.1-win-x64-portable
           path: |
-            v2/release/*.zip
+            v2/release/Tejo-Card-Studio-v2.1-win-x64-portable.zip
+            v2/release/icon.png
             v2/release/*.txt
           if-no-files-found: error
           retention-days: 14

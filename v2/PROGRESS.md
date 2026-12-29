@@ -27,3 +27,7 @@ WindowsPhotobooth 7b38cf2 memakai EVF persisten, transfer terpisah, dan proses E
 ## 2.1 fase 1 · Audit alur operator dan rekam kondisi awal · dari 18775a7
 
 Basis origin/main sama dengan tag 992a6c1 untuk v2. Kit termasuk seluruh SHA, lint, ngc/bundle, 22 unittest dan PTP C++ sintetis lulus. Chromium 4 viewport, 24 tangkapan sintetis. Playwright 1.66.1 dari frontend dipakai saat baseline. Lanjutkan identitas, alur, dan validasi Windows.
+
+## 2.1 fase 2 · Identitas Tejo, proyek terakhir dan metadata portable · dari bbb4cb8
+
+Pilih simbol lengkung dan lensa setelah inspeksi tiga sketsa. Tujuh ukuran ICO diverifikasi. Uji prioritas last.json dan sintaks main lulus. Periksa metadata dan smoke terkemas di CI, lalu lanjutkan integrasi UI.

@@ -7,6 +7,7 @@ const fs = require("node:fs"),
 const smoke = process.argv.includes("--smoke");
 if (smoke)
   app.setPath("userData", fs.mkdtempSync(path.join(os.tmpdir(), "TJ smoke ")));
+app.setAppUserModelId("id.tj.studio");
 if (!app.requestSingleInstanceLock()) app.quit();
 let control,
   watcher,
@@ -33,6 +34,9 @@ async function folder(title) {
 async function run(event, op, args = {}) {
   if (
     event.senderFrame !== win.webContents.mainFrame ||
+    !args ||
+    typeof args !== "object" ||
+    Array.isArray(args) ||
     typeof op !== "string" ||
     !Object.hasOwn(require("./ops.json"), op) ||
     JSON.stringify(args).length > 100000
@@ -55,7 +59,11 @@ async function run(event, op, args = {}) {
   delete a.file;
   delete a.source;
   delete a.folder;
-  if (op === "info") return { ...(await rpc(op)), recent: recent?.summary };
+  if (op === "info")
+    return {
+      ...(await rpc(op)),
+      recent: recent && { ...recent.summary, location: recent.root },
+    };
   if (op === "runtimeFolder") {
     const base = app.isPackaged
       ? path.join(process.resourcesPath, "worker")
@@ -162,6 +170,7 @@ async function run(event, op, args = {}) {
   }
   if (data?.root) {
     project = data.root;
+    data.location = project;
     output = undefined;
     delete data.root;
   }
@@ -224,14 +233,11 @@ app
         p.reject(Error("Respons tidak valid"));
       }
     });
-    try {
-      recent = JSON.parse(
-        fs.readFileSync(
-          path.join(app.getPath("userData"), "last.json"),
-          "utf8",
-        ),
+    if (!smoke)
+      recent = require("./recent.cjs").readRecent(
+        app.getPath("userData"),
+        app.getPath("appData"),
       );
-    } catch {}
     ipcMain.handle("studio", async (...args) => {
       try {
         return { data: await run(...args) };
@@ -243,7 +249,8 @@ app
       width: 1366,
       height: 768,
       minWidth: 980,
-      minHeight: 620,
+      minHeight: 500,
+      icon: path.join(__dirname, "brand", "tejo.ico"),
       show: !smoke,
       autoHideMenuBar: true,
       webPreferences: {
@@ -252,6 +259,13 @@ app
         nodeIntegration: false,
         preload: path.join(__dirname, "preload.cjs"),
       },
+    });
+    win.webContents.on("will-prevent-unload", () => {
+      dialog.showMessageBoxSync(win, {
+        message:
+          "Selesaikan atau batalkan pekerjaan aktif sebelum menutup Tejo Card Studio.",
+        buttons: ["Kembali"],
+      });
     });
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (e) => e.preventDefault());
@@ -263,7 +277,8 @@ app
     });
     await win.loadFile("index.html");
     if (smoke) {
-      if (app.isPackaged && !(await rpc("info")).canon) throw Error("Bridge Canon hilang");
+      if (app.isPackaged && !(await rpc("info")).canon)
+        throw Error("Bridge Canon hilang");
       for (let i = 0; i < 100; i++) {
         if (
           await win.webContents.executeJavaScript(

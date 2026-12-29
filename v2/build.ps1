@@ -16,12 +16,19 @@ $dir='release/win-unpacked'
 $blocked=Get-ChildItem $dir -Recurse -Include EDSDK*,EdsImage*,test_runtime*,test_ptp*,impact.ttf,*.sqlite*,*.db,*.lib,*.xlsx | Where-Object {$_.Name -notin @('Master-Karyawan.xlsx','Photo-Merge.xlsx')}
 if (!$Canon -and $blocked){throw "Konten tak diizinkan $($blocked.Name)"}
 Copy-Item README.md,QA.md $dir
-$zip='release/TJ-ID-Studio-v2-win-x64-portable.zip'
+$zip='release/Tejo-Card-Studio-v2.1-win-x64-portable.zip'
 Compress-Archive -Path "$dir/*" -DestinationPath $zip -Force
 $tmp=Join-Path ([IO.Path]::GetTempPath()) ("TJ smoke "+[guid]::NewGuid())
 Expand-Archive $zip $tmp
 python check_bridge.py "$tmp/resources/worker/canon/bridge.exe" build/canon/Release/test_runtime.dll
-$p=Start-Process -FilePath "$tmp/TJ ID Studio.exe" -ArgumentList '--smoke' -PassThru -RedirectStandardOutput "$tmp/out.log" -RedirectStandardError "$tmp/err.log"
+$exe=Get-Item "$tmp/Tejo Card Studio.exe"
+if ($exe.VersionInfo.ProductName -ne 'Tejo Card Studio' -or $exe.VersionInfo.ProductVersion -notlike '2.1.0*'){throw 'Metadata EXE salah'}
+Add-Type -AssemblyName System.Drawing
+$icon=[System.Drawing.Icon]::ExtractAssociatedIcon($exe.FullName)
+if (!$icon){throw 'Ikon EXE tidak ada'}
+$icon.ToBitmap().Save("$PWD/release/icon.png",[System.Drawing.Imaging.ImageFormat]::Png)
+$icon.Dispose()
+$p=Start-Process -FilePath "$tmp/Tejo Card Studio.exe" -ArgumentList '--smoke' -PassThru -RedirectStandardOutput "$tmp/out.log" -RedirectStandardError "$tmp/err.log"
 if(!$p.WaitForExit(120000)){$p.Kill();throw 'Timeout desktop'}
 Get-Content "$tmp/out.log","$tmp/err.log"
 if($p.ExitCode -ne 0){throw "Smoke gagal $($p.ExitCode)"}
