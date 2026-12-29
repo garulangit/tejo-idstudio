@@ -1,0 +1,593 @@
+"""Worker lokal satu penulis. Satu proses per proyek."""
+
+import base64, contextlib, csv, hashlib, io, json, os, re, shutil, sqlite3, sys, tempfile, time, uuid, zipfile
+from collections import Counter, defaultdict
+from pathlib import Path
+from PIL import Image, ImageOps
+from openpyxl import load_workbook
+from renderer import render as R
+
+HERE = Path(__file__).resolve().parent
+FORMATS = sorted(p.name for p in (HERE / "formats").iterdir())
+DEFAULT = [[1, 0.5, 0.5, 0], [1, 0.5, 0.5, 0]]
+IMPACT = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts/impact.ttf"
+
+
+def uid():
+    return uuid.uuid4().hex
+
+
+def digest(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def need(ok, msg):
+    if not ok:
+        raise ValueError(msg)
+
+
+def safe(root, rel):
+    p = (root / rel).resolve()
+    need(p.is_relative_to(root), "Di luar folder pilihan")
+    return p
+
+
+def write(p, b):
+    p.parent.mkdir(exist_ok=True, parents=True)
+    tmp = p.with_name(uid() + ".part")
+    with tmp.open("xb") as f:
+        f.write(b)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, p)
+
+
+def photo(p):
+    need(0 < p.stat().st_size <= 64000000, "Ukuran foto tidak valid")
+    b = p.read_bytes()
+    with Image.open(io.BytesIO(b), formats=["JPEG", "PNG"]) as im:
+        need(im.width * im.height <= 50000000 and min(im.size) >= 80, "Ukuran gambar tidak sesuai")
+        im.load()
+    return b
+
+
+def thumb(b):
+    with Image.open(io.BytesIO(b)) as im:
+        im.thumbnail((100, 100))
+        out = io.BytesIO()
+        ImageOps.exif_transpose(im).convert("RGB").save(out, "JPEG")
+    return base64.b64encode(out.getvalue()).decode()
+
+
+def rows(p):
+    if p.suffix.lower() == ".xlsx":
+        book = load_workbook(p, read_only=True, keep_links=False)
+        try:
+            need("Karyawan" in book.sheetnames, "Gunakan sheet Karyawan")
+            yield from book["Karyawan"].values
+        finally:
+            book.close()
+    else:
+        with p.open(encoding="utf-8-sig", newline="") as f:
+            sep = ";" if ";" in f.readline() else ","
+            f.seek(0)
+            yield from csv.reader(f, delimiter=sep, strict=True)
+
+
+def validate(data):
+    n, *rest = data
+    need(
+        isinstance(n, str)
+        and re.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]{0,47}", n)
+        and not re.fullmatch("CON|NUL|AUX|PRN|COM[0-9]|LPT[0-9]", n, re.I),
+        "Gunakan NIK teks yang aman, termasuk nol awal",
+    )
+    need(len(rest) == 5 and all(rest[:3]), "Lengkapi nama, jabatan dan operator")
+    need(
+        all(
+            isinstance(x, str) and len(x) <= 180 and not x.startswith(("=", "+", "-", "@"))
+            for x in rest
+        ),
+        "Periksa teks atau formula",
+    )
+    for kind in ["front", "board"]:
+        for field in R.M["templates"][kind]["fields"]:
+            info = R.M["fonts"][field["font_key"]]
+            path = (
+                (IMPACT if IMPACT.exists() else R.ROOT / info["preview_alternative"])
+                if field["font_key"] == "impact"
+                else R.ROOT / info["file"]
+            )
+            R.layout(field, values(data)[field["key"]], path)
+
+
+def values(d):
+    return dict(nik=d[0], name=d[5] or d[1], position=d[2])
+
+
+def design(kind, d, b, crop, preview):
+    if kind == "board" and IMPACT.exists():
+        need(
+            not R.fontdata(str(IMPACT))[0]["OS/2"].fsType & (2 | 256 | 512),
+            "Hak embedding Impact perlu diperiksa",
+        )
+    z, x, y, a = crop
+    need(1 <= z <= 5 and 0 <= x <= 1 and 0 <= y <= 1 and a in (0, 90, 180, 270), "Crop tidak valid")
+    with Image.open(io.BytesIO(b)) as src:
+        im = ImageOps.exif_transpose(src).rotate(-a, expand=True)
+    w, h = R.M["templates"][kind]["photo"]["inner"][2:]
+    scale = min(im.width / w, im.height / h) / z
+    size = (round(w * scale), round(h * scale))
+    target = ImageOps.fit(im, size, centering=(x, y))
+    buf = io.BytesIO()
+    target.save(buf, "PNG")
+    buf.seek(0)
+    with contextlib.redirect_stdout(sys.stderr):
+        doc = R.render(kind, values(d), buf, preview=preview)
+    return doc, round(scale * 72)
+
+
+class Project:
+    def __init__(self, path, name="", sim=False):
+        self.root = Path(path).resolve()
+        if name:
+            self.root = self.root / ("TJ-" + uid()[:10])
+            self.root.mkdir()
+        db = safe(self.root, "studio.sqlite")
+        need(name or db.is_file(), "Pilih folder proyek TJ")
+        self.lock = sqlite3.connect(safe(self.root, "lock.sqlite"), timeout=0)
+        self.lock.execute("begin exclusive")
+        self.db = sqlite3.connect(db)
+        self.q = self.db.execute
+        self.db.executescript(
+            "pragma foreign_keys=on;pragma journal_mode=WAL;pragma synchronous=FULL;pragma trusted_schema=off;"
+        )
+        if name:
+            self.db.executescript("""
+   begin;
+   create table project(name text,sim integer,saved text);
+   create table employee(n text primary key collate nocase,d text,active text references revision(id));
+   create table attendance(n text primary key references employee,at text default current_timestamp);
+   create table audit(at text default current_timestamp,event text,n text);
+   create table asset(h text primary key,n text references employee,unique(h,n));
+   create table revision(id text primary key,n text,d text,h text,c text,foreign key(h,n) references asset(h,n));
+   create table job(id text primary key references revision,state text,proof text,exported integer default 0);
+   create table inbox(h text primary key,at text default current_timestamp);
+   pragma user_version=2;
+   """)
+            with self.db:
+                self.q("insert into project values(?,?,current_timestamp)", (name, sim))
+        need(self.q("pragma user_version").fetchone() == (2,), "Versi proyek tidak sesuai")
+        self.name, self.sim, _ = self.q("select * from project").fetchone()
+        self.active = None
+        self.batch = []
+        self.candidates = []
+        self.watch = None
+        self.paused = False
+        self.q("update job set state='Antre' where state='Merender'")
+        for k, proof in self.q("select id,proof from job where state='Siap cetak'"):
+            if not self.intact(k, proof):
+                self.q("update job set state='Antre' where id=?", (k,))
+        self.db.commit()
+
+    def close(self):
+        self.db.close()
+        self.lock.close()
+
+    def asset(self, h):
+        need(re.fullmatch("[a-f0-9]{64}", h), "Hash tidak valid")
+        return safe(self.root, "foto/" + h)
+
+    def original(self, h):
+        b = self.asset(h).read_bytes()
+        need(digest(b) == h, "Foto berubah")
+        return b
+
+    def state(self):
+        crew = [
+            [json.loads(d), s or "Belum foto", a]
+            for d, s, a in self.q(
+                "select d,state,active from employee left join job on active=id order by n"
+            )
+        ]
+        return dict(
+            name=self.name,
+            sim=bool(self.sim),
+            crew=crew,
+            saved=self.q("select saved from project").fetchone()[0],
+            present=self.q("select count(*) from attendance").fetchone()[0],
+            inbox=[h for (h,) in self.q("select h from inbox order by at desc")],
+            paused=self.paused,
+        )
+
+    def get(self, n):
+        r = self.q("select d,active from employee where n=?", (n,)).fetchone()
+        return (json.loads(r[0]), r[1]) if r else (None, None)
+
+    def approve(self, d, b=None, c=DEFAULT, replace=False):
+        validate(d)
+        n = d[0]
+        old, k = self.get(n)
+        need(not old or old == d or replace, "Konflik data kru")
+        if k:
+            h0, c0 = self.q("select h,c from revision where id=? and n=?", (k, n)).fetchone()
+            if b is None:
+                if old == d:
+                    return
+                b = self.original(h0)
+                c = json.loads(c0)
+            if old == d and digest(b) == h0 and json.dumps(c) == c0:
+                return
+            need(replace, "Konfirmasi pengambilan ulang")
+        if b:
+            h = digest(b)
+            owner = self.q("select n from asset where h=?", (h,)).fetchone()
+            need(not owner or owner == (n,), "Foto sama dengan NIK lain")
+            if not self.asset(h).exists():
+                write(self.asset(h), b)
+            self.original(h)
+        with self.db:
+            self.q(
+                "insert into employee(n,d) values(?,?) on conflict(n) do update set d=excluded.d",
+                (n, json.dumps(d)),
+            )
+            if b:
+                key = uid()
+                self.q("insert or ignore into asset values(?,?)", (h, n))
+                self.q(
+                    "insert into revision values(?,?,?,?,?)",
+                    (key, n, json.dumps(d), h, json.dumps(c)),
+                )
+                self.q("update employee set active=? where n=?", (key, n))
+                self.q("insert into job(id,state) values(?,'Antre')", (key,))
+                self.q("delete from inbox where h=?", (h,))
+            self.q("update project set saved=current_timestamp")
+            self.q("insert into audit(event,n) values('simpan',?)", (n,))
+
+    def inspect(self, file, root=None):
+        need(not self.active, "Selesaikan sesi dahulu")
+        self.batch = []
+        idx = defaultdict(list)
+        if root:
+            root = Path(root).resolve()
+            for p in root.rglob("*"):
+                if p.suffix.lower() in (".jpg", ".jpeg", ".png"):
+                    idx[p.stem].append(p)
+        it = rows(Path(file))
+        headers = [str(x).strip() for x in next(it, [])]
+        need(
+            "NIK" in headers and len(set(headers)) == len(headers),
+            "Periksa header NIK dan kolom ganda",
+        )
+        for line, row in enumerate(it, 2):
+            if not any(x is not None and str(x).strip() for x in row):
+                continue
+            r = dict(zip(headers, [str(x).strip() if x is not None else "" for x in row]))
+            n = r.get("NIK", "")
+            item = dict(line=line, n=n, error="", done=False)
+            self.batch.append(item)
+            try:
+                need(
+                    isinstance(row[headers.index("NIK")], str),
+                    "Format NIK sebagai teks lalu isi ulang",
+                )
+                need(
+                    not any(x.startswith(("=", "+", "-", "@")) for x in r.values()), "Hapus formula"
+                )
+                old, k = self.get(n)
+                d = [
+                    n,
+                    r.get("Nama", ""),
+                    r.get("Jabatan", r.get("Posisi", "")),
+                    r.get("Operator", ""),
+                    r.get("Divisi", ""),
+                    r.get("Nama Cetak", ""),
+                ]
+                if old and not any(d[1:]):
+                    d = old
+                item["d"] = d
+                if root:
+                    rel = r.get("PhotoPath", "").replace("\\", "/")
+                    need(
+                        not rel.startswith("//")
+                        and ".." not in rel.split("/")
+                        and "://" not in rel,
+                        "Path tidak aman",
+                    )
+                    if not rel:
+                        need(len(idx[n]) == 1, "Foto tidak ditemukan atau ganda")
+                    p = safe(root, rel or idx[n][0])
+                    need(p.suffix.lower() in (".jpg", ".jpeg", ".png"), "Ekstensi foto")
+                    b = photo(p)
+                    h = digest(b)
+                    item.update(path=p, root=root, h=h, thumb=thumb(b))
+                    need(
+                        not self.q("select 1 from asset where h=? and n<>?", (h, n)).fetchone(),
+                        "Foto milik NIK lain",
+                    )
+                    if k:
+                        need(
+                            self.q("select h from revision where id=?", (k,)).fetchone() == (h,),
+                            "Konfirmasi ulang lewat Studio",
+                        )
+                validate(d)
+                need(not old or d == old, "Konflik master, sunting kru dahulu")
+            except Exception as e:
+                item["error"] = (
+                    str(e) if isinstance(e, ValueError) else "Periksa file dan isian baris"
+                )
+        ns = Counter(i["n"].casefold() for i in self.batch)
+        hs = Counter(i.get("h") for i in self.batch)
+        for i in self.batch:
+            if ns[i["n"].casefold()] > 1 or ("h" in i and hs[i["h"]] > 1):
+                i["error"] = "NIK atau foto ganda"
+        return self.report()
+
+    def report(self):
+        return [{k: v for k, v in i.items() if k not in ("root", "path")} for i in self.batch]
+
+    def process(self, limit=10):
+        for i in [x for x in self.batch if not x["error"] and not x["done"]][:limit]:
+            try:
+                b = None
+                if "h" in i:
+                    b = photo(safe(i["root"], i["path"]))
+                    need(digest(b) == i["h"], "Foto berubah")
+                    if self.get(i["n"])[1] and self.get(i["n"])[0] == i["d"]:
+                        need(
+                            self.q(
+                                "select h from revision where id=?", (self.get(i["n"])[1],)
+                            ).fetchone()
+                            == (i["h"],),
+                            "Revisi berubah",
+                        )
+                        i["done"] = True
+                        continue
+                self.approve(i["d"], b)
+                i["done"] = True
+            except Exception as e:
+                i["error"] = str(e) if isinstance(e, ValueError) else "Gagal menyimpan baris"
+
+    def select(self, n, retake=False):
+        d, k = self.get(n)
+        need(d and not self.active and (not k or retake), "Periksa pilihan kru")
+        self.active = d
+        self.session = uid()
+        self.candidates = []
+        self.previewed = None
+        with self.db:
+            self.q("insert or ignore into attendance(n) values(?)", (n,))
+            self.q("insert into audit(event,n) values('mulai',?)", (n,))
+        if k:
+            h, c = self.q("select h,c from revision where id=?", (k,)).fetchone()
+            return self.candidate(self.original(h), json.loads(c))
+
+    def candidate(self, b, c=DEFAULT):
+        need(self.active, "Pilih kru")
+        h = digest(b)
+        if not self.asset(h).exists():
+            write(self.asset(h), b)
+        if h not in self.candidates:
+            self.candidates.append(h)
+        return self.preview(self.candidates.index(h), c)
+
+    def preview(self, index, c):
+        self.previewed = None
+        b = self.original(self.candidates[index])
+        images = []
+        ppi = []
+        for j, kind in enumerate(("front", "board")):
+            doc, res = design(kind, self.active, b, c[j], True)
+            ppi.append(res)
+            with doc:
+                images.append(base64.b64encode(doc[0].get_pixmap(dpi=90).tobytes("jpg")).decode())
+        token = uid()
+        self.previewed = (token, index, c)
+        return dict(
+            token=token, index=index, crop=c, count=len(self.candidates), images=images, ppi=ppi
+        )
+
+    def finish(self, token=None):
+        need(self.active, "Sesi tidak aktif")
+        if token:
+            need(self.previewed and token == self.previewed[0], "Perbarui pratinjau")
+            _, i, c = self.previewed
+            self.approve(self.active, self.original(self.candidates[i]), c, True)
+        else:
+            with self.db:
+                self.q("insert into audit(event,n) values('batal',?)", (self.active[0],))
+        self.active = None
+        self.candidates = []
+        self.previewed = None
+
+    def out(self, k, kind):
+        need(re.fullmatch("[a-f0-9]{32}", k), "ID revisi rusak")
+        return safe(self.root, f"hasil/{k}/{kind}.pdf")
+
+    def intact(self, k, proof):
+        try:
+            return json.loads(proof) == [
+                digest(self.out(k, t).read_bytes()) for t in ("front", "board")
+            ]
+        except (OSError, ValueError, TypeError):
+            return False
+
+    def tick(self):
+        if self.paused:
+            return
+        row = self.q(
+            "select r.id,r.d,h,c from revision r join employee e on e.active=r.id and e.n=r.n join job j on j.id=r.id where state='Antre' limit 1"
+        ).fetchone()
+        if not row:
+            return
+        k, d, h, c = row
+        with self.db:
+            self.q("update job set state='Merender' where id=?", (k,))
+        proof = []
+        state = "Siap cetak"
+        try:
+            b = self.original(h)
+            for j, t in enumerate(("front", "board")):
+                if t == "board" and not IMPACT.exists() and not self.sim:
+                    state = "Board tertahan • Impact"
+                    break
+                doc, ppi = design(t, json.loads(d), b, json.loads(c)[j], bool(self.sim))
+                with doc:
+                    if self.sim:
+                        doc[0].insert_text((10, 20), "SIMULASI", color=(1, 0, 0))
+                    data = doc.tobytes(deflate=True)
+                write(self.out(k, t), data)
+                proof.append(digest(data))
+                if ppi < 300:
+                    state = "Perlu tinjau • resolusi"
+            if self.sim:
+                state = "Simulasi"
+        except Exception as e:
+            state = "Gagal • " + (str(e) if isinstance(e, ValueError) else "Periksa disk dan foto")
+        with self.db:
+            self.q("update job set state=?,proof=? where id=?", (state, json.dumps(proof), k))
+        return state
+
+    def monitor(self, folder):
+        self.watch = Path(folder).resolve() if folder else None
+        self.seen = {}
+        self.pending = {}
+        if self.watch:
+            need(not self.watch.is_relative_to(self.root), "Gunakan folder masuk terpisah")
+            self.scan(True)
+
+    def scan(self, baseline=False):
+        if not self.watch:
+            return
+        for p in self.watch.iterdir():
+            if (
+                p.is_symlink()
+                or p.suffix.lower() not in (".jpg", ".jpeg")
+                or p.name.lower().startswith(("thumb", "."))
+            ):
+                continue
+            st = p.stat()
+            sig = (st.st_size, st.st_mtime_ns)
+            if self.seen.get(p) != sig:
+                self.seen[p] = sig
+                if not baseline:
+                    self.pending[p] = time.monotonic()
+            elif p in self.pending and time.monotonic() - self.pending[p] > 1:
+                try:
+                    b = photo(p)
+                except (OSError, ValueError):
+                    continue
+                h = digest(b)
+                if not self.asset(h).exists():
+                    write(self.asset(h), b)
+                with self.db:
+                    if not self.q("select 1 from asset where h=?", (h,)).fetchone():
+                        self.q("insert or ignore into inbox(h) values(?)", (h,))
+                del self.pending[p]
+
+    def backup(self, folder):
+        dst = Path(folder) / ("Cadangan-" + uid())
+        dst.mkdir()
+        with contextlib.closing(sqlite3.connect(dst / "studio.sqlite")) as db:
+            self.db.backup(db)
+        files = {"studio.sqlite": digest((dst / "studio.sqlite").read_bytes())}
+        for (h,) in self.q("select h from asset union select h from inbox"):
+            rel = "foto/" + h
+            write(dst / rel, self.original(h))
+            files[rel] = h
+        write(dst / "manifest.json", json.dumps(files).encode())
+        return dst.name
+
+    def export(self, folder, mode, selection, partial):
+        need(not self.sim, "Ekspor simulasi dilarang")
+        records = list(
+            self.q(
+                "select n,active,proof,exported,state from employee left join job on active=id order by n"
+            )
+        )
+        chosen = [
+            (n, k)
+            for n, k, p, e, s in records
+            if s == "Siap cetak"
+            and (
+                mode == "all"
+                or (mode == "changed" and not e)
+                or (mode == "selected" and n in selection)
+            )
+            and self.intact(k, p)
+        ]
+        need(
+            chosen and (len(chosen) == len(records) or partial),
+            "Tidak ada hasil siap atau konfirmasi paket parsial diperlukan",
+        )
+        root = Path(folder)
+        need(shutil.disk_usage(root).free > len(chosen) * 10000000, "Ruang disk tidak cukup")
+        dest = root / ("Cetak-" + uid()[:8] + ".zip")
+        tmp = dest.with_suffix(".part")
+        with tempfile.TemporaryDirectory(dir=root) as folder, contextlib.ExitStack() as stack:
+            combined = {t: stack.enter_context(R.pdf.open()) for t in ("front", "board", "duplex")}
+            back = R.source(R.M["templates"]["back"]).read_bytes()
+            with zipfile.ZipFile(tmp, "x", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
+
+                def add(label, b):
+                    z.writestr(label + ".pdf", b)
+                    doc = R.pdf.open(stream=b, filetype="pdf")
+                    pix = doc[0].get_pixmap(dpi=300)
+                    z.writestr(label + ".jpg", pix.tobytes("jpg", jpg_quality=97))
+                    z.writestr(label + ".png", pix.tobytes("png"))
+                    return doc
+
+                with add("belakang/master", back) as master:
+                    for n, k in chosen:
+                        validate(
+                            json.loads(
+                                self.q("select d from revision where id=?", (k,)).fetchone()[0]
+                            )
+                        )
+                        need(re.fullmatch("[A-Za-z0-9_-]+", n), "NIK tidak aman")
+                        for t in ("front", "board"):
+                            with add(t + "/" + n, self.out(k, t).read_bytes()) as doc:
+                                combined[t].insert_pdf(doc)
+                                if t == "front":
+                                    combined["duplex"].insert_pdf(doc)
+                                    combined["duplex"].insert_pdf(master)
+                for t, doc in combined.items():
+                    need(
+                        len(doc) == len(chosen) * (2 if t == "duplex" else 1),
+                        "Jumlah halaman salah",
+                    )
+                    f = Path(folder) / (t + ".pdf")
+                    doc.save(f, garbage=3, deflate=True)
+                    z.write(f, "gabungan/" + f.name)
+                z.writestr(
+                    "Cetak.txt",
+                    f"{len(chosen)} kru. Cetak 100%, depan 84,355 × 129,872 mm, Board 190,906 × 129,881 mm. Uji arah belakang dan QR dahulu.",
+                )
+            with zipfile.ZipFile(tmp) as z:
+                need(z.testzip() is None and len(z.namelist()) == 6 * len(chosen) + 7, "ZIP rusak")
+            write(dest.with_suffix(".json"), json.dumps(chosen).encode())
+            os.replace(tmp, dest)
+            with self.db:
+                self.db.executemany(
+                    "update job set exported=1 where id=?", [(k,) for _, k in chosen]
+                )
+            return dest.name
+
+
+def restore(src, parent):
+    src = Path(src).resolve()
+    files = json.loads((src / "manifest.json").read_text())
+    dst = Path(parent) / ("Pulih-" + uid())
+    dst.mkdir()
+    need("studio.sqlite" in files, "Cadangan tidak lengkap")
+    for rel, h in files.items():
+        need(
+            rel == "studio.sqlite" or re.fullmatch("foto/[a-f0-9]{64}", rel), "Manifest tidak valid"
+        )
+        b = safe(src, rel).read_bytes()
+        need(digest(b) == h, "Checksum cadangan salah")
+        write(dst / rel, b)
+    p = Project(dst)
+    for (h,) in p.q("select h from asset union select h from inbox"):
+        p.original(h)
+    return p
