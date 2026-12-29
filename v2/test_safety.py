@@ -196,7 +196,8 @@ os._exit(17)"""
         p.select("000002")
         file.write_bytes(P.read_bytes())
         p.scan()
-        p.pending[file] -= 2
+        self.assertIn(file.resolve(), p.pending)
+        p.pending[file.resolve()] -= 2
         p.scan()
         self.assertEqual(p.q("select session from transfer").fetchone(), (first,))
         self.assertFalse(p.candidates)
