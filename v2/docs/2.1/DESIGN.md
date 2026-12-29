@@ -1,5 +1,7 @@
 # Tejo Card Studio 2.1.0 · Rancangan meja foto
 
+Desain terkini memakai [tema gelap dan terang serta Kamera Live](TEMA.md). Palet hijau dan tipografi di bagian rancangan awal di bawah merekam tahap sebelum revisi.
+
 ## Identitas dan sumber
 
 ![Tiga sketsa, uji 16 px dan isi ICO 256 sampai 16 px](logo.png)

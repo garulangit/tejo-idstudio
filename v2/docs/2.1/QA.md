@@ -1,5 +1,9 @@
 # Tejo Card Studio 2.1.0 · Laporan QA
 
+**Pembaruan Kamera Live** · [Regresi dua tema dan galeri](TEMA.md) · [Integrasi SDK](SDK.md) · [Kompatibilitas kamera](KAMERA.md)
+
+## Pembanding sebelum revisi dua tema
+
 Kandidat evaluasi internal. Basis `18775a7cbb51e180617e401069b14ebd06076ec0`, v2 sama dengan tag `992a6c1`. Kode, tes dan gambar pada `fbf25f9`. Semua data sintetis. [Audit](AUDIT.md) · [Desain dan asal logo](DESIGN.md) · [Panduan operator](../../README.md) · [Matriks acuan](../05-Penerimaan.md).
 
 ## Sebelum dan sesudah
