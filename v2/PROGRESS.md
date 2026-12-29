@@ -23,3 +23,7 @@ Run 52476936619 Windows FAIL test_late_eos. Tes memakai path pendek RUNNER~1 sem
 WindowsPhotobooth 7b38cf2 memakai EVF persisten, transfer terpisah, dan proses EDSDK. Bridge baru dibangun juga pada Windows CI dengan pengikatan saat runtime, tanpa memasukkan DLL SDK. Tambahkan transport USB langsung PTP melalui WPD untuk R50 (VID 04a9, PID 330d). Referensi perilaku dan format wire Canon diperiksa di libgphoto2 303aa8e, camlibs/ptp2. Implementasi mandiri. Uji C++ Linux dengan transport sintetis PASS. Kamera USB fisik, SDK resmi dan validasi perangkat masih BLOCKED.
 
 67785d4 berhasil dikompilasi di Windows. Tambahkan Uji Live View, pilihan USB atau EDSDK, jalur salin master proyek latihan tanpa foto atau presensi ke proyek kamera, serta panduan R50. PASS 22 tes Linux, lint, build UI, Chromium dan tes PTP sintetis. Uji kontrak DLL di Windows hanya menggunakan direktori sementara setelah paket diekstrak. Lihat anotasi workflow dan PR 2 untuk hasil tiap build. Belum ada pengujian R50 atau SDK resmi.
+
+## 2.1 fase 1 · Audit alur operator dan rekam kondisi awal · dari 18775a7
+
+Basis origin/main sama dengan tag 992a6c1 untuk v2. Kit termasuk seluruh SHA, lint, ngc/bundle, 22 unittest dan PTP C++ sintetis lulus. Chromium 4 viewport, 24 tangkapan sintetis. Playwright 1.66.1 dari frontend dipakai saat baseline. Lanjutkan identitas, alur, dan validasi Windows.
