@@ -2,9 +2,10 @@ name: TJ ID Studio v2
 on:
   workflow_dispatch:
   push:
-    branches: [v2-rebuild]
+    branches: [main]
+    paths: ['v2/**']
   pull_request:
-    branches: [work]
+    branches: [main]
     paths: ['v2/**', '.github/workflows/tj-id-v2-windows.yml']
 permissions:
   contents: read
