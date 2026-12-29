@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <stdexcept>
+#include "trust.hpp"
 
 namespace canon {
 using Word = std::uint32_t;
@@ -13,6 +14,8 @@ using Size = std::uint64_t;
 using Handle = void *;
 using ObjectHandler = Word(WINAPI *)(Word, Handle, void *);
 using StateHandler = Word(WINAPI *)(Word, Word, void *);
+#pragma pack(push, 8)
+struct Choices { int form, access, count, values[128]; };
 struct Capacity {
     int clusters, sectorSize, reset;
 };
@@ -26,9 +29,13 @@ struct Item {
     char name[256];
     Word format, timestamp;
 };
+#pragma pack(pop)
+static_assert(sizeof(Choices) == 524 && alignof(Choices) == 4);
+static_assert(sizeof(Item) == 288 && alignof(Item) == 8 && offsetof(Item, format) == 276);
 static_assert(sizeof(Handle) == 8 && sizeof(Capacity) == 12 && sizeof(Device) == 520);
 static_assert(offsetof(Item, name) == 20 && offsetof(Item, timestamp) == 280);
 
+constexpr Word Iso = 0x402, EvfAf = 0x102;
 constexpr Word Battery = 8, SaveTo = 11, Output = 0x500, Mode = 0x501;
 constexpr Word Host = 2, PC = 2, Extend = 1, Shutter = 4, HalfOff = 0, Full = 3, ManualFull = 0x10003;
 constexpr Word Objects = 0x200, Transfer = 0x208, States = 0x300, Shutdown = 0x301, SleepSoon = 0x303,
@@ -38,6 +45,7 @@ constexpr Word Busy = 0x81, BusyPTP = 0x2019, NotReady = 0xa102, AFError = 0x8d0
 // Resolusi simbol dilakukan sebelum sesi dibuka. Semua fungsi memakai ABI x64.
 class Api {
     HMODULE module = nullptr;
+    Pinned sdkFile, imageFile;
     template <class Fn> void bind(Fn &fn, const char *name) {
         fn = reinterpret_cast<Fn>(GetProcAddress(module, name));
         if (!fn)
@@ -60,6 +68,7 @@ class Api {
     Word(WINAPI *onState)(Handle, Word, StateHandler, void *);
     Word(WINAPI *read)(Handle, Word, int, Word, void *);
     Word(WINAPI *write)(Handle, Word, int, Word, const void *);
+    Word(WINAPI *describe)(Handle, Word, Choices *);
     Word(WINAPI *capacity)(Handle, Capacity);
     Word(WINAPI *command)(Handle, Word, int);
     Word(WINAPI *info)(Handle, Item *);
@@ -77,6 +86,12 @@ class Api {
             throw std::runtime_error("INTERNAL");
         auto dir = std::filesystem::path(exe).parent_path() / L"runtime";
         auto file = dir / L"EDSDK.dll";
+#ifdef TJ_SYNTHETIC_ONLY
+        file = dir / L"test_runtime.dll";
+#else
+        sdkFile.verify(file, TJ_SDK_HASH);
+        imageFile.verify(dir / L"EdsImage.dll", TJ_IMAGE_HASH);
+#endif
         if (!std::filesystem::is_regular_file(file))
             throw std::runtime_error("SDK_MISSING");
         // Hanya runtime di bawah direktori program dan DLL sistem Windows.
@@ -102,6 +117,7 @@ class Api {
         bind(onState, "EdsSetCameraStateEventHandler");
         bind(read, "EdsGetPropertyData");
         bind(write, "EdsSetPropertyData");
+        bind(describe, "EdsGetPropertyDesc");
         bind(capacity, "EdsSetCapacity");
         bind(command, "EdsSendCommand");
         bind(info, "EdsGetDirectoryItemInfo");

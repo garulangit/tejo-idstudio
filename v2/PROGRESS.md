@@ -51,3 +51,7 @@ Pada 5164f43, Enter dari pencarian Data Kru memanggil select. Reproduksi gagal l
 ## 2.1 fase 7 · Laporan QA, bukti perbandingan dan penerimaan lapangan · dari fbf25f9
 
 fbf25f9 diuji di Chromium, 48 gambar sintetis dan 600 pasang render simulasi lokal lulus. Laporan mencatat waktu tugas, kontras, pengujian subset, batas DPI, simulator dan produksi. Build Windows antara 5164f43 lulus uji unduh ulang. Hash dan bukti build per PR dicatat di Actions serta deskripsi PR untuk menghindari perubahan hash setelah packaging. R50, SDK resmi dan cetak fisik masih perlu uji lapangan. Jangan merge tanpa persetujuan.
+
+## 2.1 fase 8 · Verifikasi SDK Canon lokal dan kendali kamera · dari 086a2cc
+
+Audit 247 entri SDK 13.20.10. Kedua DLL x64 tanpa Authenticode. Pengguna mengonfirmasi sumber portal Canon. SHA256 disematkan di bridge dan diverifikasi saat impor lokal. SDK tidak masuk Git. Tes impor ZIP asli lokal lulus. Lint dan 29 tes Python lulus. Uji ABI sintetis, BUSY, AF dan ISO menunggu Windows. Kemampuan perangkat fisik belum diuji. Lanjutkan UI, pengujian dan dokumentasi.

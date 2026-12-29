@@ -21,7 +21,8 @@ from pathlib import Path
 from openpyxl import load_workbook
 from PIL import Image, ImageOps
 
-from camera import BRIDGE, Camera, has_runtime, simulator
+import sdk_package
+from camera import BRIDGE, Camera, detect, simulator
 from renderer import render as R
 
 HERE = Path(__file__).resolve().parent
@@ -836,12 +837,24 @@ class Worker:
         p = self.p
         result = None
         if op == "info":
+            version = sdk_package.runtime_status(BRIDGE.parent / "runtime")
             return dict(
                 formats=FORMATS,
                 canon=BRIDGE.is_file(),
-                edsdk=has_runtime(),
+                edsdk=version == sdk_package.VERSION,
+                sdkVersion=version,
                 impact=IMPACT.exists(),
             )
+        if op in ("importSdk", "detect"):
+            need(
+                not self.camera and not (p and (p.active or p.watch)),
+                "Selesaikan sesi atau pemantauan dahulu.",
+            )
+            if op == "detect":
+                return detect(a.get("backend", "auto"))
+            need(BRIDGE.is_file(), "Bridge memerlukan paket Windows lengkap.")
+            sdk_package.install(a["file"], BRIDGE.parent / "runtime")
+            return self.call("info", {})
         if op == "checkCamera":
             need(
                 not self.camera and not (p and (p.active or p.watch)),
@@ -945,16 +958,17 @@ class Worker:
                 pending=len(p.pending),
                 broken=len(p.broken),
             )
+        elif op == "adjust":
+            need(p.active and self.camera, "Sambungkan kamera dahulu")
+            return self.camera.adjust(a.get("action"), a.get("value"))
         elif op == "connect":
-            self.stop()
+            need(not self.camera and not p.watch, "Putuskan koneksi aktif dahulu.")
             p.monitor(None)
             need(p.active, "Pilih kru sebelum membuka kamera")
             self.camera = Camera(
                 p.sim, a.get("backend", "usb"), a.get("autofocus", True)
             )
-            result = self.camera.model
-            if 0 <= self.camera.battery <= 100:
-                result += f" • {self.camera.battery}%"
+            return dict(result=self.camera.model, settings=self.camera.settings())
         elif op == "stop":
             self.stop()
         elif op in ("capture", "frame"):

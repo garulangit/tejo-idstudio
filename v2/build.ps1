@@ -9,18 +9,20 @@ python -m pip install -r requirements.lock pyinstaller==6.16.0
 npm ci --no-audit --no-fund
 python -B tools/check_kit.py
 npm test
-python -m PyInstaller --noconfirm --clean --onedir --name worker --add-data "renderer/Templates:renderer/Templates" --add-data "renderer/mapping.json:renderer" --add-data "formats:formats" --collect-binaries pymupdf --collect-submodules pymupdf studio.py
+python -m PyInstaller --noconfirm --clean --onedir --name worker --add-data "renderer/Templates:renderer/Templates" --add-data "renderer/mapping.json:renderer" --add-data "formats:formats" --add-data "canon-lock.json:." --collect-binaries pymupdf --collect-submodules pymupdf studio.py
 npm run package:win
 $dir='release/win-unpacked'
 & ./native/install.ps1 -Target "$PWD/$dir/resources/worker/canon" -Canon:$Canon
-$blocked=Get-ChildItem $dir -Recurse -Include EDSDK*,EdsImage*,test_runtime*,test_ptp*,impact.ttf,*.sqlite*,*.db,*.lib,*.xlsx | Where-Object {$_.Name -notin @('Master-Karyawan.xlsx','Photo-Merge.xlsx')}
-if (!$Canon -and $blocked){throw "Konten tak diizinkan $($blocked.Name)"}
+$blocked=Get-ChildItem $dir -Recurse -Include EDSDK*,EdsImage*,test_runtime*,test_bridge*,test_ptp*,impact.ttf,*.sqlite*,*.db,*.lib,*.xlsx | Where-Object {$_.Name -notin @('Master-Karyawan.xlsx','Photo-Merge.xlsx')}
+if($Canon){$blocked=$blocked | Where-Object { $_.FullName -notin @("$((Resolve-Path $dir).Path)\resources\worker\canon\runtime\EDSDK.dll","$((Resolve-Path $dir).Path)\resources\worker\canon\runtime\EdsImage.dll") }}
+if ($blocked){throw "Konten tak diizinkan $($blocked.Name)"}
 Copy-Item README.md,QA.md $dir
-$zip='release/Tejo-Card-Studio-v2.1-win-x64-portable.zip'
+if ($Canon){ "This software is based in part on the work of the Independent JPEG Group." | Set-Content "$dir/ACKNOWLEDGMENTS.txt" }
+$zip='release/TJ-ID-Studio-v2.1-win-x64-portable.zip'
 Compress-Archive -Path "$dir/*" -DestinationPath $zip -Force
 $tmp=Join-Path ([IO.Path]::GetTempPath()) ("TJ smoke "+[guid]::NewGuid())
 Expand-Archive $zip $tmp
-python check_bridge.py "$tmp/resources/worker/canon/bridge.exe" build/canon/Release/test_runtime.dll
+python check_bridge.py "$tmp/resources/worker/canon/bridge.exe" build/canon/Release/test_runtime.dll build/canon/Release/test_bridge.exe
 $exe=Get-Item "$tmp/Tejo Card Studio.exe"
 if ($exe.VersionInfo.ProductName -ne 'Tejo Card Studio' -or $exe.VersionInfo.ProductVersion -notlike '2.1.0*'){throw 'Metadata EXE salah'}
 Add-Type -AssemblyName System.Drawing

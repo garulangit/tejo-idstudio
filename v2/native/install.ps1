@@ -8,12 +8,11 @@ cmake --build build/canon --config Release --parallel 2
 New-Item $Target -ItemType Directory -Force | Out-Null
 Copy-Item build/canon/Release/bridge.exe $Target
 if($Canon){
-  if(!$env:CANON_RUNTIME){throw 'Tentukan CANON_RUNTIME dari paket resmi EDSDK_64/Dll'}
   $runtime=Join-Path $Target 'runtime'
-  New-Item $runtime -ItemType Directory -Force | Out-Null
-  foreach($dll in @('EDSDK.dll','EdsImage.dll')){
-    $file=Join-Path $env:CANON_RUNTIME $dll
-    Copy-Item -LiteralPath $file -Destination $runtime
-  }
+  if($env:CANON_SDK_ZIP){
+    python sdk_package.py $env:CANON_SDK_ZIP $runtime
+  } elseif ($env:CANON_RUNTIME) {
+    python sdk_package.py $env:CANON_RUNTIME $runtime --folder
+  } else {throw 'Tentukan CANON_SDK_ZIP atau CANON_RUNTIME resmi'}
   (Get-Item "$runtime/EDSDK.dll").VersionInfo.FileVersion
 }

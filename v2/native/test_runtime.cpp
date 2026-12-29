@@ -10,7 +10,7 @@ namespace {
 std::vector<char> preview, photo;
 std::vector<char> *stream = nullptr;
 int identity = 0;
-Word target = 1, mode = 0, output = 1;
+Word sensitivity = 72, target = 1, mode = 0, output = 1;
 bool opened = false, ready = false, pressed = false, transfer = false, complete = false, closed = false;
 ObjectHandler handler = nullptr;
 void *owner = nullptr;
@@ -21,6 +21,8 @@ bool load(const char *name, std::vector<char> &data) {
 }
 Word *property(Word key) {
     switch (key) {
+    case Iso:
+        return &sensitivity;
     case SaveTo:
         return &target;
     case Mode:
@@ -35,7 +37,7 @@ Word *property(Word key) {
 #define EXPORT extern "C" __declspec(dllexport) Word WINAPI
 EXPORT EdsInitializeSDK() { return load("preview.jpg", preview) && load("photo.jpg", photo) ? 0 : 1; }
 EXPORT EdsTerminateSDK() {
-    if (closed && !opened && !handler && target == 1 && mode == 0 && output == 1 && complete)
+    if (closed && !opened && !handler && target == 1 && mode == 0 && output == 1 && sensitivity == 72 && complete)
         std::ofstream("restored.txt") << "OK";
     return 0;
 }
@@ -60,10 +62,12 @@ EXPORT EdsGetChildAtIndex(Handle, int index, Handle *item) {
     return index != 0;
 }
 EXPORT EdsGetDeviceInfo(Handle, Device *info) {
-    strcpy_s(info->model, "Canon EOS R50 TEST");
+    strcpy_s(info->model, "Canon EOS R50");
     return 0;
 }
 EXPORT EdsOpenSession(Handle) {
+    static int attempts = 0;
+    if (attempts++ == 0) return Busy;
     opened = true;
     return 0;
 }
@@ -78,6 +82,11 @@ EXPORT EdsSetObjectEventHandler(Handle, Word event, ObjectHandler cb, void *ctx)
     return event != 0x200;
 }
 EXPORT EdsSetCameraStateEventHandler(Handle, Word event, StateHandler, void *) { return event != 0x300; }
+EXPORT EdsGetPropertyDesc(Handle, Word key, Choices *out) {
+    if(key != Iso) return 1;
+    *out = {2, 2, 3, {0, 72, 80}};
+    return 0;
+}
 EXPORT EdsGetPropertyData(Handle, Word key, int, Word n, void *dst) {
     if (!opened || n != 4 || (key != Battery && !property(key)))
         return 1;
@@ -95,6 +104,7 @@ EXPORT EdsSetCapacity(Handle, Capacity cap) {
     return !ready;
 }
 EXPORT EdsSendCommand(Handle, Word op, int value) {
+    if (op == 0x102 && ready && (value == 0 || value == 1)) return 0;
     if (!ready || op != 4 || !handler)
         return 1;
     if (value == 3 || value == 0x10003) {

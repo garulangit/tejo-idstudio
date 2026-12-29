@@ -13,18 +13,20 @@ from pathlib import Path
 
 from PIL import Image
 
+from sdk_package import VERSION, runtime_status
 from tools.simulate import chart
 
 BRIDGE = Path(sys.executable).parent / "canon" / "bridge.exe"
 
 
 ERRORS = {
+    "SDK_HASH": "Integritas runtime gagal. Impor ulang paket resmi di Pengaturan.",
     "SDK_MISSING": "Runtime Canon tidak ditemukan. Pilih USB Windows atau pasang EDSDK x64 resmi.",
     "SDK_ARCH": "EDSDK bukan x64. Gunakan folder EDSDK_64/Dll.",
-    "SDK_INCOMPATIBLE": "Versi EDSDK tidak cocok. Gunakan runtime Canon x64 seri 13 yang mendukung R50.",
+    "SDK_INCOMPATIBLE": "Versi EDSDK tidak cocok. Impor ulang paket resmi x64 di Pengaturan.",
     "SDK_DEPENDENCY": "Gagal memuat runtime. Periksa EDSDK.dll dan EdsImage.dll x64 dari paket yang sama.",
     "SDK_ERROR": "Perintah EDSDK gagal. Pastikan kamera dalam mode foto dan siap.",
-    "NO_DEVICE": "EOS R50 belum terdeteksi. Periksa kabel data, mode USB Impor foto/kendali jarak jauh dan daya kamera.",
+    "NO_DEVICE": "Kamera belum terdeteksi. Periksa kabel data, mode USB Impor foto/kendali jarak jauh dan daya kamera.",
     "MULTIPLE": "Hubungkan satu kamera saja.",
     "DISCONNECTED": "Koneksi terputus. Sambungkan ulang kabel USB dan coba lagi.",
     "BUSY": "Kamera sibuk. Tutup EOS Utility, aplikasi kamera lain dan menu kamera, lalu coba lagi.",
@@ -38,7 +40,7 @@ ERRORS = {
     "TIMEOUT": "Batas waktu transfer terlewati. Periksa kamera sebelum menjepret lagi.",
     "INVALID_JPEG": "JPEG dari kamera tidak valid.",
     "WRITE_FAILED": "Tidak bisa menyimpan JPEG. Periksa ruang disk dan izin folder.",
-    "USB_COMMAND": "R50 menolak perintah USB. Gunakan mode foto tunggal dan kualitas JPEG.",
+    "USB_COMMAND": "Kamera menolak perintah USB. Gunakan mode foto tunggal dan kualitas JPEG.",
     "USB_PROPERTIES": "Pengaturan transfer USB tidak terbaca. Periksa mode koneksi atau gunakan EDSDK resmi.",
     "PTP_DATA": "Paket USB tidak lengkap. Hubungkan kamera langsung ke laptop.",
     "WPD": "Driver Windows tidak dapat meneruskan perintah kamera. Periksa Portable Devices atau gunakan EDSDK.",
@@ -53,10 +55,58 @@ def problem(code):
 
 
 def has_runtime():
-    return all(
-        (BRIDGE.parent / "runtime" / file).is_file()
-        for file in ("EDSDK.dll", "EdsImage.dll")
+    return runtime_status(BRIDGE.parent / "runtime") == VERSION
+
+
+def target_model(model):
+    return model.upper() in {"CANON EOS R50", "EOS R50"}
+
+
+def detect(preferred="auto"):
+    """Enumerasi singkat tanpa sesi foto, EVF atau shutter."""
+    if preferred not in ("auto", "usb", "edsdk"):
+        raise ValueError("Jalur kamera tidak dikenal")
+    if not BRIDGE.is_file():
+        return {"error": "SDK_MISSING"}
+    choices = (
+        (["edsdk", "usb"] if has_runtime() else ["usb"])
+        if preferred == "auto"
+        else [preferred]
     )
+    last = "NO_DEVICE"
+    for backend in choices:
+        req = dict(v=1, op="probe", requestId=uuid4(), timeoutMs=4000)
+        try:
+            process = subprocess.run(
+                [str(BRIDGE), "--" + backend, str(BRIDGE.parent)],
+                cwd=BRIDGE.parent,
+                input=(json.dumps(req) + "\n").encode(),
+                capture_output=True,
+                timeout=5,
+                check=True,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            msg = json.loads(process.stdout)
+            if (
+                msg.get("type") != "reply"
+                or msg.get("requestId") != req["requestId"]
+                or msg.get("v") != 1
+            ):
+                return {"error": "STALE_SESSION"}
+            if msg.get("ok"):
+                devices = msg["devices"]
+                if len(devices) != 1:
+                    return {"error": "MULTIPLE"}
+                model = devices[0]["model"]
+                if not target_model(model):
+                    return {"error": "UNSUPPORTED"}
+                return dict(model=model, backend=backend)
+            last = msg.get("error", "NO_DEVICE")
+            if last in ("BUSY", "MULTIPLE"):
+                break
+        except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError):
+            last = "TIMEOUT"
+    return {"error": last}
 
 
 def uuid4():
@@ -172,7 +222,8 @@ class Camera:
         self.frame = ""
         self.stream = None
         self.seq = 0
-        threading.Thread(target=self.reader, daemon=True).start()
+        self.thread = threading.Thread(target=self.reader, daemon=True)
+        self.thread.start()
         try:
             devices = self.request("probe").get("devices", [])
             if not devices:
@@ -181,12 +232,12 @@ class Camera:
                 raise problem("MULTIPLE")
             device = devices[0]
             self.model = device["model"]
-            if self.backend != "sim" and "EOS R50" not in self.model.upper():
-                raise ValueError(
-                    "Perangkat bukan EOS R50. Periksa kamera yang terhubung."
-                )
+            if self.backend != "sim" and not target_model(self.model):
+                raise ValueError("Model kamera belum didukung. Pilih Foto Manual.")
             opened = self.request("connect", deviceId=device["id"])
             self.battery = opened.get("battery", -1)
+            self.iso = opened.get("iso", -1)
+            self.options = opened.get("isoChoices", [])
             self.request("live.start")
             if not self.ready.wait(11) or not self.frame or not self.stream:
                 raise problem(self.fault or "EVF_TIMEOUT")
@@ -272,6 +323,45 @@ class Camera:
             raise problem(e.get("error", "STALE_SESSION"))
         return e
 
+    def settings(self):
+        levels = {0: "Auto"}
+        for i, values in enumerate(
+            (
+                (100, 125, 160),
+                (200, 250, 320),
+                (400, 500, 640),
+                (800, 1000, 1250),
+                (1600, 2000, 2500),
+                (3200, 4000, 5000),
+                (6400, 8000, 10000),
+                (12800, 16000, 20000),
+                (25600, 32000, 40000),
+                (51200, 64000, 80000),
+            )
+        ):
+            levels.update(
+                {72 + i * 8 + d: str(n) for d, n in zip((0, 3, 5), values, strict=True)}
+            )
+        return dict(
+            model=self.model,
+            battery=self.battery,
+            iso=self.iso,
+            options=[
+                dict(code=x, label=levels[x]) for x in self.options if x in levels
+            ],
+        )
+
+    def adjust(self, action, value=None):
+        if self.backend != "edsdk":
+            raise problem("UNSUPPORTED")
+        if action == "focus":
+            self.request("focus")
+        elif action == "iso" and type(value) is int and value in self.options:
+            self.iso = self.request("iso", value=value)["iso"]
+        else:
+            raise problem("UNSUPPORTED")
+        return self.settings()
+
     def capture(self, session):
         cap = uuid4()
         self.request(
@@ -306,5 +396,6 @@ class Camera:
         except (OSError, subprocess.TimeoutExpired):
             self.proc.kill()
             self.proc.wait()
+        self.thread.join(timeout=1)
         self.proc.stdout.close()
         self.tmp.cleanup()

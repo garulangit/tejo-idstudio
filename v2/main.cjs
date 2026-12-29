@@ -64,6 +64,14 @@ async function run(event, op, args = {}) {
       ...(await rpc(op)),
       recent: recent && { ...recent.summary, location: recent.root },
     };
+  if (op === "importSdk") {
+    const {filePaths} = await dialog.showOpenDialog(win,{
+      title:"Impor paket Canon EDSDK resmi Windows",
+      properties:["openFile"],filters:[{name:"Paket SDK (.zip)",extensions:["zip"]}]
+    });
+    if(!filePaths[0])return;
+    return rpc("importSdk",{file:filePaths[0]});
+  }
   if (op === "runtimeFolder") {
     const base = app.isPackaged
       ? path.join(process.resourcesPath, "worker")
