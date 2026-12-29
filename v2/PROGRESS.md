@@ -39,3 +39,7 @@ Tiga regresi awal direproduksi lalu 25 tes lulus. Ruff lulus. Reimport 120, 255,
 ## 2.1 fase 4 · Lima tahap kerja, kamera, tinjauan dan produksi · dari a64fcba
 
 Build, lint, 25 unittest, 7 integrasi (bagian dari 25) dan uji preferensi lulus. Perbaiki pemuatan ulang dua proof setelah rotasi satu desain. Playwright 1093×614 lulus termasuk pemulihan. Build perantara aeda116 lulus di Windows dan Linux. Perlu verifikasi semua viewport serta unduh ulang ZIP di CI.
+
+## 2.1 fase 5 · Lindungi perpindahan proyek dan uji identitas ganda · dari d6d1759
+
+Windows 2022 pada d6d1759 lulus build, ikon, bridge sintetis, unduh ulang, SHA dan smoke. Linux di Actions gagal di langkah gabungan, log unduhan terhalang. Pisahkan langkah dan laporkan galat Playwright. Tambah proyek kedua, fokus validasi dan perlindungan transfer. Regresi 1093×614 lulus setelah menunggu baris untuk setiap NIK tersimpan, termasuk dua nama sama, tinjauan, rotasi, manual, pemulihan, salin master dan utilitas. Ulangi Actions dan verifikasi gambar final.

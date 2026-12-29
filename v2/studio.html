@@ -41,8 +41,10 @@
     @for (t of steps; track t; let i = $index) {
       <button
         class="stop"
-        [class.current]="t === u.tab"
-        [attr.aria-current]="t === u.tab ? 'step' : null"
+        [class.current]="t === (u.reviewing ? 'Tinjau' : u.tab)"
+        [attr.aria-current]="
+          t === (u.reviewing ? 'Tinjau' : u.tab) ? 'step' : null
+        "
         [attr.aria-label]="t"
         [title]="t + ' · ' + hints[i]"
         (click)="u.go(t)"
@@ -50,8 +52,7 @@
       >
         <b class="number">0{{ i + 1 }}</b>
         <div>
-          <strong>{{ t }}</strong
-          ><small>{{ hints[i] }}</small>
+          <strong>{{ t }}</strong><small>{{ hints[i] }}</small>
         </div>
         @if (i === 3 && (u.flagged || u.s?.inbox?.length)) {
           <tj-icon name="warn" />
@@ -118,7 +119,7 @@
         <div class="scroll">
           <div class="home">
             <section>
-              @if (u.s; as s) {
+              @if (!u.newProject && u.s; as s) {
                 <h2>{{ s.name }}</h2>
                 <p class="path">{{ u.location }}</p>
                 <p>
@@ -130,6 +131,9 @@
                   (click)="u.go(s.crew.length ? 'Foto' : 'Data Kru')"
                 >
                   Kembali ke proyek
+                </button>
+                <button (click)="u.newProject = true; u.focus('projectName')">
+                  <tj-icon name="plus" />Proyek baru
                 </button>
                 @if (s.sim) {
                   <p>
@@ -146,6 +150,7 @@
                 <form (ngSubmit)="u.open('create')" autocomplete="off">
                   <label
                     >Nama proyek<input
+                      id="projectName"
                       name="project"
                       placeholder="Misalnya, Koridor Malioboro…"
                       [(ngModel)]="u.name"
@@ -169,6 +174,11 @@
                   <button class="primary" [disabled]="u.busy || !u.name.trim()">
                     <tj-icon name="folder" />Buat proyek dan pilih folder
                   </button>
+                  @if (u.s) {
+                    <button type="button" (click)="u.newProject = false">
+                      Batal
+                    </button>
+                  }
                 </form>
               }
             </section>
@@ -275,8 +285,8 @@
       @case ("Tinjau") {
         @if (u.s?.inbox?.length) {
           <div class="hint">
-            Foto tanpa persetujuan disimpan di Perlu cek. Pilih kru berdasarkan
-            NIK, lalu periksa foto di Foto Manual.
+            Pilih NIK untuk memeriksa foto tanpa persetujuan. Cocokkan identitas
+            sebelum menyimpan.
           </div>
         }
         <tj-crew />

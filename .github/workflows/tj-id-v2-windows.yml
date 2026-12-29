@@ -31,6 +31,7 @@ jobs:
         with:
           node-version: '24'
       - if: runner.os == 'Linux'
+        name: Instalasi, kit, lint dan PTP sintetis
         run: |
           npm ci --no-audit
           npm run setup
@@ -38,10 +39,23 @@ jobs:
           npm run lint
           g++ -std=c++20 -Wall -Wextra -Werror native/test_ptp.cpp -o "$RUNNER_TEMP/test_ptp"
           "$RUNNER_TEMP/test_ptp"
+      - if: runner.os == 'Linux'
+        name: Angular dan regresi worker
+        run: |
           npm run build
           npm test
           node --test tools/ui/recent.test.cjs
-          CHROMIUM=/usr/bin/google-chrome npm run test:ui
+      - if: runner.os == 'Linux'
+        name: Alur operator Playwright
+        run: |
+          set -o pipefail
+          CHROMIUM=/usr/bin/google-chrome npm run test:ui 2>&1 | tee ui.log || {
+            tail -30 ui.log | sed -E 's/\x1b\[[0-9;]*m//g; s/%/%25/g; s/^/::error::/'
+            exit 1
+          }
+      - if: runner.os == 'Linux'
+        name: Integritas 600 dan beban campuran
+        run: |
           python tools/simulate.py --out sample/Batch --count 600 --delay 0
           npm run soak
           python mixed.py

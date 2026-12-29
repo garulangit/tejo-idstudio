@@ -54,6 +54,7 @@ export class Session {
   busyOp = "";
   drawer = false;
   compact = false;
+  newProject = false;
   reviewing = false;
   batch = "";
   filter = "";
@@ -75,15 +76,21 @@ export class Session {
   get cameraStatus() {
     if (this.cameraBusy) return this.cameraBusy;
     if (this.busyOp === "finish") return "Menyimpan…";
+    if (this.err && this.tab === "Foto") return "Gagal";
     if (this.pv && !this.showLive)
       return this.synced ? "Siap ditinjau" : "Memuat desain…";
     if (this.frame && this.model) return "Gambar diterima";
     if (this.model) return "Menunggu gambar…";
-    if (this.err && this.tab === "Foto") return "Gagal";
     return "Tidak terhubung";
   }
+  private lastCrew?: Crew[];
+  private waiting = 0;
   get queued() {
-    return this.s?.crew.filter((c) => c[1] === "Antre").length || 0;
+    if (this.s?.crew !== this.lastCrew) {
+      this.lastCrew = this.s?.crew;
+      this.waiting = this.lastCrew?.filter((c) => c[1] === "Antre").length || 0;
+    }
+    return this.waiting;
   }
   get flagged() {
     return this.s?.crew.filter((c) => this.problem(c)).length || 0;
@@ -140,6 +147,7 @@ export class Session {
       this.notice = "Hentikan pemantauan EOS sebelum berpindah.";
       return;
     }
+    this.newProject = false;
     this.tab = t;
     this.edit = [];
     this.query = this.filter = this.notice = this.err = "";
@@ -181,6 +189,11 @@ export class Session {
   }
   async open(op: "open" | "create" | "resume" | "restore" | "production") {
     if (this.active || this.identityLocked || this.watch) return;
+    if (op === "create" && !this.name.trim()) {
+      this.err = "Isi nama proyek.";
+      this.focus("projectName");
+      return;
+    }
     if (
       this.valid &&
       !confirm(
@@ -293,7 +306,10 @@ export class Session {
       if (this.model) {
         const f = await this.call("frame", {}, true);
         if (typeof f === "string") this.frame = f;
-        else this.model = this.frame = "";
+        else {
+          this.model = this.frame = "";
+          this.showLive = false;
+        }
       } else if (this.watch) {
         const r = await this.call("scan", {}, true);
         if (r) {
@@ -370,6 +386,7 @@ export class Session {
     this.sheet = 0;
     if (review || this.mode === "Photo Merge") this.mode = "Foto Manual";
     this.changes.clear();
+    if (r.result) this.changes.set(r.result.index, r.result.crop);
     this.revision = c[2] || "";
     this.loaded.clear();
     this.pv = r.result;
@@ -417,7 +434,10 @@ export class Session {
       this.changes.set(r.result.index, r.result.crop);
       this.revision = op === "revision" ? (a as { id: string }).id : "";
       if (!this.drawer && op !== "preview") this.focus("stage");
-    } else if (op === "capture") this.model = this.frame = "";
+    } else if (op === "capture") {
+      this.model = this.frame = "";
+      this.showLive = false;
+    }
   }
   crop(j: number, k: number, v: number) {
     if (!this.pv || this.busy) return;
@@ -466,6 +486,10 @@ export class Session {
     }
   }
   async monitor() {
+    if (this.pending) {
+      this.notice = "Tunggu transfer selesai.";
+      return;
+    }
     if (await this.call(this.watch ? "unwatch" : "watch"))
       this.watch = !this.watch;
   }
@@ -521,6 +545,12 @@ export class Session {
   }
   async update() {
     this.edit = this.edit.map((v) => v.trim());
+    const missing = this.edit.slice(0, 4).findIndex((x) => !x);
+    if (missing >= 0) {
+      this.err = "Lengkapi NIK, nama, jabatan dan operator.";
+      this.focus("field" + missing);
+      return;
+    }
     if (await this.call("edit", { d: this.edit, original: this.original })) {
       this.edit = [];
       this.notice = "Kru tersimpan";
@@ -594,6 +624,7 @@ export class Session {
       e.preventDefault();
     if (e.repeat || this.busy || this.running) return;
     if (e.key === "Escape") {
+      if (target.matches("input,textarea,select,[contenteditable]")) return;
       if (this.drawer) {
         this.drawer = false;
         this.focus("drawerBtn");

@@ -35,6 +35,19 @@ module.exports = async ({
     await stage.waitFor();
     await visible("Simpan & lanjut");
   };
+  if (width === 1093) {
+    await click("Tambah kru");
+    await page.locator("#field0:focus").waitFor();
+    await key("Tab");
+    await page.locator("#field1:focus-visible").waitFor();
+    await key("Tab");
+    await page.locator("#field2:focus").waitFor();
+    await click("Simpan data");
+    await page.getByRole("alert").waitFor();
+    await page.locator("#field0:focus").waitFor();
+    await click("Batal");
+    await click("Tutup pesan");
+  }
   await click("Impor master");
   await click(/Proses semua valid.*600/);
   await see("600 tersimpan");
@@ -126,5 +139,47 @@ module.exports = async ({
     await see(/Board tertahan/);
     await click("Tinjau");
     await see(/0 hadir/);
+    await click("Proyek");
+    await click("Proyek baru");
+    await page.locator("#projectName:focus").fill("Uji identitas");
+    await click(/Buat proyek dan pilih folder/i);
+    for (const n of ["000031", "000032"]) {
+      await click("Tambah kru");
+      await page.locator("#field0:focus").waitFor();
+      for (const [i, x] of [n, "Nama Sama", "Kru", "AMI"].entries())
+        await page.locator("#field" + i).fill(x);
+      await click("Simpan data");
+      await button("Sunting " + n).waitFor();
+      await see("Kru tersimpan");
+    }
+    await see(/2 kru · 0 hadir/);
+    await click("Foto");
+    await page.locator("#search:focus").waitFor();
+    await search.fill("Nama Sama");
+    await key("Enter");
+    await see(/Beberapa hasil cocok/);
+    await see(/0 hadir/);
+    await click(/Pilih 000032/);
+    await see("000032");
+    assert(await button("Sambungkan EOS R50").isDisabled());
+    assert.equal(await button("Sambungkan simulator").count(), 0);
+    await key("Escape");
+    await page.locator("#search:focus").waitFor();
+    await see(/1 hadir/);
+    for (const t of [
+      "Pengaturan",
+      "Cadangan dan Pemulihan",
+      "Bantuan",
+      "Tentang",
+    ]) {
+      await click(t);
+      await page
+        .getByRole("heading", { name: t, exact: true, level: 1 })
+        .waitFor();
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        width,
+      );
+    }
   }
 };

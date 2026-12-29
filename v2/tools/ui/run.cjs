@@ -90,8 +90,8 @@ async function run(browser, [width, height, deviceScaleFactor]) {
       .waitFor();
   const key = (k) => page.keyboard.press(k);
   const shot = async (name) => {
-    await page.evaluate(() =>
-      Promise.all([...document.images].map((i) => i.decode())),
+    await page.waitForFunction(() =>
+      [...document.images].every((i) => i.complete && i.naturalWidth > 0),
     );
     const layout = await page.evaluate(() => [
       document.documentElement.scrollWidth,
