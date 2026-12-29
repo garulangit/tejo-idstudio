@@ -4,6 +4,7 @@ import {LayoutDashboard,Users,ClipboardCheck,Camera,Images,PanelsTopLeft,Printer
 import {useStudio} from './store'
 import People from './People.vue'
 import CameraPanel from './Camera.vue'
+import TemplatePanel from './Template.vue'
 import Bus from './Bus.vue'
 const a=useStudio(),name=ref('Identitas Kru 2027'),demo=ref(true),sample=ref(''),dark=ref(localStorage.theme==='dark')
 const menu={Dashboard:LayoutDashboard,Karyawan:Users,Presensi:ClipboardCheck,Studio:Camera,Galeri:Images,Template:PanelsTopLeft,Produksi:Printer,Pengaturan:Settings}
@@ -30,6 +31,7 @@ onMounted(()=>{theme();a.act('health')})
 <div class="grow"></div><button @click="dark=!dark;theme()"><component :is="dark?Sun:Moon"/>Mode {{dark?'terang':'gelap'}}</button></nav>
 <main><header class="row"><div><small>{{a.s.project}}</small><h1>{{a.page}}</h1></div><div class="grow"></div><span class="badge">{{a.s.demo?'Simulasi':'Produksi'}}</span><small>{{a.s.day}} · WIB</small></header>
 <CameraPanel v-if="a.page==='Studio'||a.page==='Galeri'"/>
+<TemplatePanel v-if="a.page==='Template'"/>
 <People v-if="['Dashboard','Presensi','Karyawan'].includes(a.page)"/>
 <section v-if="a.page==='Pengaturan'"><h2>Diagnostik lokal</h2><p>{{a.info.templates}} master terverifikasi · {{(a.info.free/1e9).toFixed(1)}} GB tersedia</p><p>Incoming · {{a.info.incoming}}</p><p>Cadangan · {{a.info.backup}}</p>
 <button @click="preview()"><ScanFace/>Uji kartu contoh</button><img v-if="sample" :src="'data:image/png;base64,'+sample"></section>

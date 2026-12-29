@@ -2,6 +2,7 @@
 import {computed,ref,watch,onMounted,onUnmounted} from 'vue'
 import {Camera,Upload,FolderCheck} from '@lucide/vue'
 import {useStudio,type Row,file64,wib} from './store'
+import Review from './Review.vue'
 import Photo from './Photo.vue'
 const a=useStudio(),s=computed(()=>a.s.session),shots=computed<Row[]>(()=>a.s.shots),picked=ref(''),upload=ref<HTMLInputElement>(),items=ref<Row[]>([]),q=ref(''),bad=ref(false),limit=ref(12)
 const gallery=computed(()=>items.value.filter(r=>(!bad.value||r.state==='quarantine')&&((r.nik||'')+' '+(r.name||'')).toLowerCase().includes(q.value.toLowerCase())))
@@ -12,6 +13,7 @@ if(confirm('Semua JPEG ini milik '+s.value.name+' · '+s.value.nik+'?'))for(cons
 el.value=''}
 function change(action:string){if(action==='cancel'&&!confirm('Akhiri sesi tanpa persetujuan? Arsip tetap tersimpan.'))return
 a.act('session_action',{sid:s.value.id,action})}
+function retake(nik:string){const reason=prompt("Alasan foto ulang");if(reason)a.act("retake",{id:a.s.people.find((p:Row)=>p.nik===nik).id,reason},"Silakan panggil ulang di Presensi.")}
 function link(id:string){const nik=prompt('Periksa foto dan masukkan NIK '+s.value.name+' untuk menautkan.');if(nik)a.act('link',{id,nik,sid:s.value.id})}
 function key(e:KeyboardEvent){
  if(a.page!=='Studio'||!shots.value.length||(e.target as Element).matches('input,textarea,select'))return
@@ -41,12 +43,14 @@ onMounted(()=>window.addEventListener('keydown',key));onUnmounted(()=>window.rem
 <p>Pastikan setiap foto berasal dari kru ini. Kamera tidak terdeteksi langsung.</p>
 <button v-if="s.state==='active'" class="primary" :disabled="!picked" @click="change('drain')">Tinjau desain</button>
 <button v-else @click="change('resume')">Lanjutkan pemotretan</button>
+<Review v-if="s.state==='review'&&picked" :id="picked"/>
 <button style="margin-top:12px" @click="change('cancel')">Batalkan sesi</button>
 </section></template></div></template>
 <template v-else>
 <section class="row"><input v-model="q" placeholder="Cari nama atau NIK"><label><input v-model="bad" type="checkbox"> Karantina</label><small>{{gallery.length}} berkas</small></section>
 <div class="gallery"><section v-for="r in gallery.slice(0,limit)" :key="r.id">
 <Photo v-if="r.available" :id="r.id"/><h3>{{r.name||'Tidak tertaut'}}</h3><small>{{r.nik}} · {{wib(r.seen_utc)}} WIB</small><p>{{r.revoked_utc?'Versi lama':r.approved_utc?'Disetujui':r.reason||'Kandidat'}}</p>
+<button v-if="r.approved_utc&&!r.revoked_utc" @click="retake(r.nik)">Foto ulang</button>
 <button v-if="r.state==='quarantine'&&r.available&&s.state==='active'" @click="link(r.id)">Tautkan ke {{s.nik}}</button>
 </section></div><p v-if="!gallery.length">Belum ada foto untuk ditampilkan.</p><button v-if="gallery.length>limit" @click="limit+=12">Lihat lainnya</button>
 </template></template>

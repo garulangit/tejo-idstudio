@@ -1,3 +1,4 @@
+from .design import Design, IMPACT
 from .capture import Camera
 from .people import People
 from .core import Store, require
@@ -7,7 +8,7 @@ from io import BytesIO
 import base64, json
 
 
-class Studio(Camera, People, Store):
+class Studio(Design, Camera, People, Store):
     def __init__(self, root, demo, live=False):
         super().__init__(root, demo)
         self.init_camera(live)
@@ -21,7 +22,12 @@ class Studio(Camera, People, Store):
         super().close()
 
     def state(self):
-        return dict(super().state(), people=self.roster(), **self.camera_state())
+        return dict(
+            super().state(),
+            impact=IMPACT.is_file(),
+            people=self.roster(),
+            **self.camera_state(),
+        )
 
     def sample(self):
         with rr.render(
@@ -36,7 +42,7 @@ class Studio(Camera, People, Store):
         actions = {
             **{
                 k: getattr(self, k)
-                for k in "gallery thumb start manual link session_action history save preview_import commit_import checkin queue".split()
+                for k in "template calibrate suggest preview approve retake gallery thumb start manual link session_action history save preview_import commit_import checkin queue".split()
             },
             "state": self.state,
             "preflight": self.preflight,
@@ -51,6 +57,10 @@ class Studio(Camera, People, Store):
             if action not in (
                 "state",
                 "gallery",
+                "template",
+                "calibrate",
+                "preview",
+                "suggest",
                 "thumb",
                 "history",
                 "preflight",

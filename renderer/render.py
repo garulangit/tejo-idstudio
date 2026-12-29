@@ -73,7 +73,8 @@ def photo(page,spec,path):
     dest.save(out,format='PNG')
     page.insert_image(target,stream=out.getvalue(),keep_proportion=False)
 
-def render(kind,values,picture,impact=None,preview=False):
+def render(kind,values,picture,impact=None,preview=False,*,mapping=None,simulation=False):
+    M=mapping or globals()["M"]
     spec=M['templates'][kind]
     doc=pdf.open(source(spec))
     if kind=='back':return doc
@@ -84,7 +85,7 @@ def render(kind,values,picture,impact=None,preview=False):
         info=M['fonts'][key]
         if key=='impact':
             path=Path(impact) if impact else Path(os.environ.get('WINDIR','C:/Windows'))/'Fonts'/'impact.ttf'
-            if not path.is_file():
+            if simulation or not path.is_file():
                 if not preview:raise ValueError('Impact belum tersedia. Gunakan --impact PATH atau --preview untuk simulasi Oswald.')
                 path=ROOT/info['preview_alternative']
                 fallback=True
@@ -95,6 +96,8 @@ def render(kind,values,picture,impact=None,preview=False):
         page.insert_text(point,text,fontname='TJ'+key.replace('_',''),fontfile=str(path),fontsize=pt,
                          color=f['cmyk'],morph=(point,pdf.Matrix(f['scale_x'],1)))
     photo(page,spec['photo'],picture)
+    if simulation:
+        page.insert_text((10,22),"SIMULASI - BUKAN UNTUK CETAK",fontsize=10,color=(1,0,0))
     if fallback:
         page.insert_text((172,273),'PRATINJAU  /  OSWALD BOLD  /  BUKAN MASTER CETAK',fontsize=8,color=(.1,.15,.13))
     doc.subset_fonts()
