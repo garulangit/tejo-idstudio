@@ -2,13 +2,16 @@
 
 import argparse
 import asyncio
+import os
 import secrets
 import socket
 import sqlite3
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
+from contextlib import ExitStack
 from pathlib import Path
 
 if not __package__:
@@ -20,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.core import BASE, Lock, day, probe, require, safe, uid
 from app.service import Studio
+from app.smoke import smoke
 
 
 class Hub:
@@ -172,13 +176,62 @@ def api(hub, port, token):
     return app
 
 
-def launch():
+def message(text):
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, text, "TJ ID Studio", 0)
+    else:
+        print(text)
+
+
+def webview_available():
+    if sys.platform != "win32":
+        return False
+    import winreg
+
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        for key in (
+            r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients",
+            r"SOFTWARE\Microsoft\EdgeUpdate\Clients",
+        ):
+            try:
+                with winreg.OpenKey(hive, key) as clients:
+                    for i in range(winreg.QueryInfoKey(clients)[0]):
+                        try:
+                            with winreg.OpenKey(clients, winreg.EnumKey(clients, i)) as component:
+                                if (
+                                    "webview2" in winreg.QueryValueEx(component, "name")[0].lower()
+                                    and winreg.QueryValueEx(component, "pv")[0] != "0.0.0.0"
+                                ):
+                                    return True
+                        except OSError:
+                            continue
+            except OSError:
+                continue
+    return False
+
+
+def launch(stack):
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", type=Path, default=Path.home() / "TJ-ID-Studio")
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--backup", type=Path)
+    parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--diagnostics", action="store_true")
     args = parser.parse_args()
+    testing = args.self_test or args.diagnostics
+    if testing:
+        args.data = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="tj-smoke-")))
+        args.backup = None
+        args.port = 0
+        args.headless = False
+    elif sys.platform == "win32" and not args.headless:
+        lock_dir = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "TJ-ID-Studio"
+        lock_dir.mkdir(exist_ok=True)
+        lock = Lock(lock_dir / ".app.lock")
+        stack.callback(lock.close)
     hub = Hub(args.data, args.backup)
     sock = socket.socket()
     sock.bind(("127.0.0.1", args.port))
@@ -205,7 +258,19 @@ def launch():
             try:
                 while thread.is_alive() and not server.started:
                     time.sleep(0.05)
-                if sys.platform == "win32":
+                require(server.started, "Server lokal tidak dapat dimulai.")
+                if testing:
+                    smoke(port, token)
+                    if args.diagnostics:
+                        from app.design import IMPACT
+
+                        message(
+                            "Uji API, render, backup dan restore berhasil.\nImpact "
+                            + ("terdeteksi" if IMPACT.is_file() else "tidak ditemukan")
+                            + "\nWebView2 "
+                            + ("terdeteksi" if webview_available() else "tidak terdeteksi")
+                        )
+                elif webview_available():
                     import webview
 
                     window = webview.create_window(
@@ -219,8 +284,13 @@ def launch():
                     hub.picker = choose
                     webview.start(gui="edgechromium", private_mode=True)
                 else:
-                    webbrowser.open(url)
-                    thread.join()
+                    require(webbrowser.open(url), "Tidak dapat membuka browser lokal.")
+                    if sys.platform == "win32":
+                        message(
+                            "WebView2 tidak terdeteksi. Studio dibuka di browser lokal. Pasang Microsoft Edge WebView2 Runtime dari Microsoft untuk memakai jendela desktop. Klik OK untuk menghentikan aplikasi setelah selesai."
+                        )
+                    else:
+                        thread.join()
             finally:
                 server.should_exit = True
                 thread.join()
@@ -233,4 +303,15 @@ if __name__ == "__main__":
     import multiprocessing
 
     multiprocessing.freeze_support()
-    launch()
+    try:
+        with ExitStack() as stack:
+            launch(stack)
+    except (OSError, ValueError, RuntimeError, ImportError, sqlite3.Error) as err:
+        if "--self-test" in sys.argv or "--headless" in sys.argv:
+            raise
+        message(
+            str(err)
+            if isinstance(err, ValueError)
+            else "Gagal membuka studio. Periksa folder data, izin dan instalasi. Jalankan diagnostik."
+        )
+        sys.exit(1)

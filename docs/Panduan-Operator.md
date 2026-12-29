@@ -1,0 +1,14 @@
+# Panduan operator
+Mulai di Simulasi. Buka Pengaturan, uji kartu dan catat folder Incoming. Folder terpantau hanya menunjukkan pemantauan berkas. Simulasi dan produksi memakai direktori terpisah. Jangan gunakan foto karyawan untuk latihan.
+## 1. Karyawan dan presensi
+Buat kegiatan Produksi kosong setelah uji diterima. Isi Master_Karyawan.xlsx pada tab Karyawan. Gunakan NIK bertipe teks. Buka Karyawan, Impor Excel, periksa baris tertolak dan perubahan sebelum menyimpan. Klik nama untuk riwayat, koreksi, atau nonaktif. Hanya penerbit AMI didukung oleh master saat ini.
+Gunakan F2, cocokkan NIK, nama, jabatan dan operator. Klik Hadir, Panggil, lalu Mulai foto. Lewati mempertahankan nomor antrean. Untuk presensi massal pastikan urutan yang ditampilkan benar.
+## 2. Kamera dan persetujuan
+Hubungkan R50 dengan kabel data USB, buka EOS Utility, pilih Photo Import/Remote Control dan Remote Shooting. Simpan JPEG langsung ke Incoming kegiatan aktif tanpa subfolder. Uji satu jepretan sebelum memulai. Setelah mulai sesi, beri jeda dua detik sebelum menjepret. EOS Utility menguasai kamera.
+Pilih thumbnail dengan klik atau panah. Hentikan pemotretan, pilih Tinjau desain dan tunggu transfer. Atur Kartu dan Board masing-masing. Periksa rambut, bahu, latar putih opsional dan PPI. Klik Perbarui pratinjau. Ctrl+Enter membuka konfirmasi setelah pratinjau tersedia. Esc untuk kembali. Cocokkan NIK dan kedua desain dengan orang di depan Anda sebelum menyetujui. Tunggu pesan tersimpan. Mulai orang berikutnya secara manual.
+## 3. Penanganan masalah
+Jika transfer tertunda, periksa kabel, ruang, folder EOS Utility dan Galeri. Periksa foto karantina lalu ketik ulang NIK untuk menautkan. Bila belum terkirim, impor JPEG dari kartu memori hanya untuk orang yang sedang aktif. Setelah listrik putus periksa sesi terputus dan arsip sebelum melanjutkan. Jika salah pilih setelah persetujuan, buka Galeri, pilih Foto ulang dengan alasan, panggil lagi dan ambil foto baru atau gunakan salinan sesi lama orang yang sama.
+Jika teks melebihi batas, minta Nama Cetak resmi. Batalkan sesi sebelum koreksi. Gunakan Template untuk kalibrasi berversi dan lakukan proof ulang. Tanpa Impact reguler, produksi ditahan. Minta TI memulihkan font lalu buka ulang studio.
+## 4. Produksi dan backup
+Pilih format dan tinjau jumlah siap di Produksi. Tunda atau lanjutkan ekspor bila perlu. Untuk cetak ulang gunakan versi efektif yang telah diperiksa. Kirim hanya Cetak.zip dari Exports. Simpan manifest, rekap, foto, database dan backup secara internal. Periksa ukuran 100%, arah balik, tujuan QR, warna dan bleed bersama vendor.
+Di Pengaturan pilih interval dan Backup sekarang. Tunggu Selesai. Pulihkan ZIP ke nama kegiatan baru, buka ulang dan bandingkan jumlah serta satu render ulang. Jika database lama tidak bisa dibuka, buat kegiatan kosong bermode sama dan pilih lokasi backup sebelumnya. Pertahankan sumber lama.

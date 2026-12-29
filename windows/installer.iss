@@ -19,6 +19,9 @@ OutputDir={#OutputPath}
 OutputBaseFilename=TJ-ID-Studio-Setup-{#BuildName}
 Compression=lzma2
 SolidCompression=yes
+SetupIconFile=..\build\studio.ico
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\TJ-ID-Studio.exe
 CloseApplications=yes
 [Files]

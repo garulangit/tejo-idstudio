@@ -43,3 +43,15 @@ Regresi yang ditemukan dan diatasi
 ## 06 — Audit, regresi dan uji beban · 2026-12-29 05:25 UTC · work · basis d492d9a
 
 Linux. ruff check app tests tools/acceptance.py, npm run build dan npm test (2/0/0) PASS. python -m pytest -q 31/0/0 (123,67 dtk), npm --prefix frontend run test:e2e 1/0/0 (1,3 menit), exit 0. tools/acceptance.py --synthetic 600 --out eksternal menjalankan batch awal sampai 600 approval efektif, 1800 kandidat awal dan satu foto ulang (1091,02 dtk). Verifikasi ZIP dan restore penuh dijalankan terpisah pada hasil batch itu. Lihat QA_REPORT.md untuk temuan dan batas uji. Lanjutkan tahap Windows dan catat verifikasi akhir.
+
+### Verifikasi skala penuh
+
+Sesi Linux terpisah untuk batch awal saat implementasi fase 05, kemudian fungsi verify_batch pada checkpoint 06 atas arsip yang sama. Verifikasi 600 NIK dan SHA JPEG terpilih, 1.200 penanda piksel pada dua PDF gabungan masing-masing 600 halaman, 3.600 keluaran individual, satu belakang byte-identik dan satu petunjuk. Perbandingan daftar 3.604 entri, hash terhadap manifest dan CRC ZIP lulus. Oswald bertanda dipaksakan pada simulasi. T07 produksi dengan Impact tetap NOT_RUN. Batch ini tidak membuktikan kualitas cetak atau kompatibilitas perangkat.
+
+### Build lokal
+
+Pemeriksaan awal --self-test gagal karena parameter action dipakai sebagai nama operasi dan argumen drain. Nama operasi sekarang positional-only. Uji ulang dari sumber --self-test, --diagnostics dan executable Linux onedir lulus, exit 0. Build PyInstaller 6.22.3 Linux memerlukan 48,9 detik. Hanya gunakan hasil runner Windows pada SHA yang dituju untuk kandidat Windows. T10–T12 tetap menunggu penerimaan lapangan.
+
+## 07 — Packaging dan diagnostik · 2026-12-29 05:28 UTC · work · basis df8ca03
+
+Linux. PyInstaller onedir, app/main.py --diagnostics, --self-test dari sumber dan paket Linux PASS exit 0. ZIP QA 600, 3604 entri, 1200 penanda lulus. Skrip Windows menjalankan suite lengkap, packaging, checksum, smoke launcher dan instalasi pada VM GitHub-hosted. Implementasi menunggu build Windows. T10–T12 belum diterima. Lanjut periksa Actions, restore penuh dan hasil di QA_REPORT.md.
