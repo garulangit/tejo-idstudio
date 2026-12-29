@@ -71,9 +71,9 @@ def photo(p):
     return b
 
 
-def thumb(b):
+def thumb(b, size=100):
     with Image.open(io.BytesIO(b)) as im:
-        im.thumbnail((100, 100))
+        im.thumbnail((size, size))
         out = io.BytesIO()
         ImageOps.exif_transpose(im).convert("RGB").save(out, "JPEG")
     return base64.b64encode(out.getvalue()).decode()
@@ -254,6 +254,12 @@ class Project:
             name=self.name,
             sim=bool(self.sim),
             crew=crew,
+            exported=[
+                n
+                for (n,) in self.q(
+                    "select n from employee join job on active=id where exported=1 and state='Siap cetak'"
+                )
+            ],
             saved=self.q("select saved from project").fetchone()[0],
             present=self.q("select count(*) from attendance").fetchone()[0],
             inbox=[h for (h,) in self.q("select h from inbox order by at desc")],
@@ -380,7 +386,7 @@ class Project:
                         need(
                             self.q("select h from revision where id=?", (k,)).fetchone()
                             == (h,),
-                            "Konfirmasi ulang lewat Studio",
+                            "Konfirmasi ulang lewat Foto",
                         )
                 validate(d)
                 need(not old or d == old, "Konflik master, sunting kru dahulu")
@@ -450,17 +456,22 @@ class Project:
                 ],
             )
 
-    def select(self, n, retake=False):
+    def select(self, n, retake=False, review=False):
         d, k = self.get(n)
         need(d and not self.active and (not k or retake), "Periksa pilihan kru")
+        self.thumbs = []
         self.active = d
         self.session = str(uuid.uuid4())
         self.candidates = []
         self.previewed = None
         with self.db:
             self.q("insert into session values(?,?,'aktif')", (self.session, n))
-            self.q("insert or ignore into attendance(n) values(?)", (n,))
-            self.q("insert into audit(event,n) values('mulai',?)", (n,))
+            if not review:
+                self.q("insert or ignore into attendance(n) values(?)", (n,))
+            self.q(
+                "insert into audit(event,n) values(?,?)",
+                ("tinjau" if review else "mulai", n),
+            )
         if k:
             h, c = self.q("select h,c from revision where id=?", (k,)).fetchone()
             try:
@@ -477,10 +488,23 @@ class Project:
         with self.db:
             self.q("insert or ignore into capture values(?,?)", (self.session, h))
         if h not in self.candidates:
+            self.thumbs.append(thumb(b))
             self.candidates.append(h)
         return self.preview(self.candidates.index(h), c)
 
+    def revision(self, key):
+        need(self.active, "Pilih kru")
+        row = self.q(
+            "select h,c from revision where n=? and id=?", (self.active[0], key)
+        ).fetchone()
+        need(row, "Revisi bukan milik kru aktif")
+        return self.candidate(self.original(row[0]), json.loads(row[1]))
+
     def preview(self, index, c):
+        need(
+            self.active and type(index) is int and 0 <= index < len(self.candidates),
+            "Pilih kandidat yang tersedia",
+        )
         self.previewed = None
         b = self.original(self.candidates[index])
         images = []
@@ -500,6 +524,15 @@ class Project:
             crop=c,
             count=len(self.candidates),
             images=images,
+            photo=thumb(b, 960),
+            thumbs=self.thumbs,
+            history=[
+                key
+                for (key,) in self.q(
+                    "select id from revision where n=? order by rowid",
+                    (self.active[0],),
+                )
+            ],
             ppi=ppi,
         )
 
@@ -515,6 +548,10 @@ class Project:
                     "insert into audit(event,n) values('batal',?)", (self.active[0],)
                 )
         with self.db:
+            self.q(
+                "insert or ignore into inbox(h) select h from capture where session=? and not exists(select 1 from asset where asset.h=capture.h)",
+                (self.session,),
+            )
             self.q(
                 "update session set state=? where id=?",
                 ("simpan" if token else "batal", self.session),
@@ -824,11 +861,10 @@ class Worker:
             write(Path(a["file"]), (HERE / "formats" / a["format"]).read_bytes())
             return
         if op in ("create", "open", "restore"):
-            self.stop()
-            if p:
-                p.close()
-                self.p = None
-            self.p = p = (
+            need(not p or not p.active, "Selesaikan sesi sebelum berpindah proyek")
+            if p and op == "open" and Path(a["folder"]).resolve() == p.root:
+                return dict(root=str(p.root), state=p.state())
+            new_project = (
                 restore(a["source"], a["folder"])
                 if op == "restore"
                 else Project(
@@ -837,7 +873,11 @@ class Worker:
                     a.get("sim", False),
                 )
             )
-            return dict(root=str(p.root), state=p.state())
+            self.stop()
+            if p:
+                p.close()
+            self.p = new_project
+            return dict(root=str(new_project.root), state=new_project.state())
         need(p, "Buka proyek dahulu")
         if op == "production":
             need(p.sim, "Gunakan proyek simulasi sebagai sumber daftar kru")
@@ -868,7 +908,9 @@ class Worker:
             self.p = real
             return dict(root=str(real.root), state=real.state())
         if op == "select":
-            result = p.select(a["n"], a["retake"])
+            result = p.select(a["n"], a["retake"], a.get("review") is True)
+        elif op == "revision":
+            result = p.revision(a["id"])
         elif op == "edit":
             need(not p.active, "Selesaikan sesi")
             d = a["d"]
@@ -899,7 +941,9 @@ class Worker:
         elif op == "scan":
             p.scan()
             return dict(
-                inbox=p.state()["inbox"], pending=len(p.pending), broken=len(p.broken)
+                inbox=[h for (h,) in p.q("select h from inbox order by at desc")],
+                pending=len(p.pending),
+                broken=len(p.broken),
             )
         elif op == "connect":
             self.stop()

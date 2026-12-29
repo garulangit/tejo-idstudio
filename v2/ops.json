@@ -12,6 +12,7 @@
   "edit": true,
   "manual": true,
   "preview": true,
+  "revision": true,
   "finish": true,
   "watch": true,
   "unwatch": true,

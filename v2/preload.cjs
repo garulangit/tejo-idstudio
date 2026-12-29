@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld(
       "edit",
       "manual",
       "preview",
+      "revision",
       "finish",
       "watch",
       "unwatch",

@@ -31,3 +31,7 @@ Basis origin/main sama dengan tag 992a6c1 untuk v2. Kit termasuk seluruh SHA, li
 ## 2.1 fase 2 · Identitas Tejo, proyek terakhir dan metadata portable · dari bbb4cb8
 
 Pilih simbol lengkung dan lensa setelah inspeksi tiga sketsa. Tujuh ukuran ICO diverifikasi. Uji prioritas last.json dan sintaks main lulus. Periksa metadata dan smoke terkemas di CI, lalu lanjutkan integrasi UI.
+
+## 2.1 fase 3 · Tinjau revisi tanpa presensi dan pulihkan kandidat · dari aeda116
+
+Tiga regresi awal direproduksi lalu 25 tes lulus. Ruff lulus. Reimport 120, 255, 600, 600 dan campuran 400 simulator + 150 merge + 50 manual lulus. Render penuh berjalan. Lanjutkan UI dan uji lintas lapisan.
