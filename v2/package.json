@@ -32,7 +32,11 @@
     "extraResources": [
       {
         "from": "dist/worker",
-        "to": "worker"
+        "to": "worker",
+        "filter": [
+          "**/*",
+          "!**/mupdf-devel/**"
+        ]
       }
     ],
     "win": {

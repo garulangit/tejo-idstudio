@@ -8,6 +8,7 @@ const smoke = process.argv.includes("--smoke");
 if (smoke)
   app.setPath("userData", fs.mkdtempSync(path.join(os.tmpdir(), "TJ smoke ")));
 if (!app.requestSingleInstanceLock()) app.quit();
+let control;
 let child, win, recent, project, output, pending;
 function rpc(op, a = {}) {
   if (pending || !child || child.exitCode !== null)
@@ -34,6 +35,19 @@ async function run(event, op, args = {}) {
   )
     throw Error("Perintah ditolak");
   const a = { ...args };
+  delete a.control;
+  if (op === "cancelExport" || op === "progress") {
+    if (!control) return 0;
+    if (op === "cancelExport") {
+      fs.writeFileSync(path.join(control, "cancel"), "1");
+      return true;
+    }
+    try {
+      return Number(fs.readFileSync(path.join(control, "progress"), "utf8"));
+    } catch {
+      return 0;
+    }
+  }
   delete a.file;
   delete a.source;
   delete a.folder;
@@ -91,7 +105,18 @@ async function run(event, op, args = {}) {
     ).filePath;
     if (!a.file) return;
   }
-  let data = await rpc(op, a);
+  let data;
+  if (op === "export") {
+    if (control) throw Error("Ekspor sedang berjalan");
+    control = fs.mkdtempSync(path.join(os.tmpdir(), "TJ-export-"));
+    try {
+      data = await rpc(op, { ...a, control });
+    } finally {
+      const dir = control;
+      control = undefined;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  } else data = await rpc(op, a);
   if (data?.root) {
     project = data.root;
     output = undefined;

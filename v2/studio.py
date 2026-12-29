@@ -632,7 +632,7 @@ class Project:
         write(dst / "manifest.json", json.dumps(files).encode())
         return dst.name
 
-    def export(self, folder, mode, selection, partial):
+    def export_plan(self, mode, selection):
         need(not self.sim, "Ekspor simulasi dilarang")
         records = list(
             self.q(
@@ -650,8 +650,22 @@ class Project:
             )
             and self.intact(k, p)
         ]
+        return chosen, len(records)
+
+    def export(self, folder, mode, selection, partial, control=None, expected=None):
+        chosen, total = self.export_plan(mode, selection)
         need(
-            chosen and (len(chosen) == len(records) or partial),
+            expected is None or expected == len(chosen),
+            "Hasil berubah. Periksa jumlah kembali.",
+        )
+
+        def progress(count):
+            if control:
+                need(not (control / "cancel").exists(), "Pembuatan ZIP dibatalkan")
+                write(control / "progress", str(count).encode())
+
+        need(
+            chosen and (len(chosen) == total or partial),
             "Tidak ada hasil siap atau konfirmasi paket parsial diperlukan",
         )
         root = Path(folder)
@@ -660,11 +674,11 @@ class Project:
             "Ruang disk tidak cukup",
         )
         dest = root / ("Cetak-" + uid()[:8] + ".zip")
-        tmp = dest.with_suffix(".part")
         with (
             tempfile.TemporaryDirectory(dir=root) as folder,
             contextlib.ExitStack() as stack,
         ):
+            tmp = Path(folder) / "vendor.part"
             combined = {
                 t: stack.enter_context(R.pdf.open())
                 for t in ("front", "board", "duplex")
@@ -681,7 +695,8 @@ class Project:
                     return doc
 
                 with add("belakang/master", back) as master:
-                    for n, k in chosen:
+                    for index, (n, k) in enumerate(chosen):
+                        progress(index)
                         validate(
                             json.loads(
                                 self.q(
@@ -713,6 +728,7 @@ class Project:
                     z.testzip() is None and len(z.namelist()) == 6 * len(chosen) + 7,
                     "ZIP rusak",
                 )
+            progress(len(chosen))
             write(dest.with_suffix(".json"), json.dumps(chosen).encode())
             os.replace(tmp, dest)
             with self.db:
@@ -843,8 +859,18 @@ class Worker:
                 )
         elif op == "backup":
             result = p.backup(a["folder"])
+        elif op == "plan":
+            chosen, total = p.export_plan(a["mode"], a["selection"])
+            result = dict(count=len(chosen), total=total)
         elif op == "export":
-            result = p.export(a["folder"], a["mode"], a["selection"], a["partial"])
+            result = p.export(
+                a["folder"],
+                a["mode"],
+                a["selection"],
+                a["partial"],
+                Path(a["control"]),
+                a["expected"],
+            )
         else:
             raise ValueError("Perintah tidak dikenal")
         return dict(state=p.state(), result=result)

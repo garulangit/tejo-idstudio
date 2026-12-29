@@ -125,3 +125,43 @@ os._exit(17)"""
             with self.assertRaises(OSError):
                 p.approve(D, P.read_bytes())
         self.assertFalse(p.state()["crew"])
+
+    def test_archive_structure_and_cancel(self):
+        # Isolate ZIP assembly using blank PDFs. No Impact or print-readiness claim.
+        import json
+        import zipfile
+
+        from studio import R, digest
+
+        p = self.project()
+        p.approve(D, P.read_bytes())
+        k = p.get(D[0])[1]
+        checks = []
+        for t in ("front", "board"):
+            f = p.out(k, t)
+            f.parent.mkdir(exist_ok=True, parents=True)
+            f.write_bytes(R.source(R.M["templates"][t]).read_bytes())
+            checks.append(digest(f.read_bytes()))
+        with p.db:
+            p.q(
+                "update job set state='Siap cetak',proof=? where id=?",
+                (json.dumps(checks), k),
+            )
+        signal = self.root / "cancel"
+        signal.touch()
+        with self.assertRaisesRegex(ValueError, "dibatalkan"):
+            p.export(self.root, "selected", [D[0]], False, self.root, 1)
+        self.assertFalse(list(self.root.glob("*.zip")))
+        signal.unlink()
+        name = p.export(self.root, "changed", [], False, self.root, 1)
+        self.assertEqual(p.export_plan("changed", []), ([], 1))
+        with zipfile.ZipFile(self.root / name) as z:
+            self.assertEqual(len(z.namelist()), 13)
+            self.assertEqual(
+                z.read("belakang/master.pdf"),
+                R.source(R.M["templates"]["back"]).read_bytes(),
+            )
+            with R.pdf.open(
+                stream=z.read("gabungan/duplex.pdf"), filetype="pdf"
+            ) as doc:
+                self.assertEqual(len(doc), 2)

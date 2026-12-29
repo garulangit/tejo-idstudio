@@ -9,14 +9,15 @@ python -m pip install -r requirements.lock pyinstaller==6.16.0
 npm ci --no-audit --no-fund
 python -B tools/check_kit.py
 npm test
-python -m PyInstaller --noconfirm --clean --onedir --name worker --add-data "renderer/Templates:renderer/Templates" --add-data "renderer/mapping.json:renderer" --add-data "formats:formats" --collect-all pymupdf studio.py
+python -m PyInstaller --noconfirm --clean --onedir --name worker --add-data "renderer/Templates:renderer/Templates" --add-data "renderer/mapping.json:renderer" --add-data "formats:formats" --collect-binaries pymupdf --collect-submodules pymupdf studio.py
 npm run package:win
 $dir='release/win-unpacked'
 if($Canon){
  if ($env:GITHUB_ACTIONS) {throw 'SDK hanya untuk build lokal'}
  & ./native/install.ps1 -Target "$PWD/$dir/resources/worker/canon"
 }
-if (!$Canon -and (Get-ChildItem $dir -Recurse -Include EDSDK*,EdsImage*,impact.ttf,*.sqlite*,*.db,*.lib,*.xlsx | Where-Object {$_.Name -notin @('Master-Karyawan.xlsx','Photo-Merge.xlsx')})){throw 'Konten tak diizinkan'}
+$blocked=Get-ChildItem $dir -Recurse -Include EDSDK*,EdsImage*,impact.ttf,*.sqlite*,*.db,*.lib,*.xlsx | Where-Object {$_.Name -notin @('Master-Karyawan.xlsx','Photo-Merge.xlsx')}
+if (!$Canon -and $blocked){throw "Konten tak diizinkan $($blocked.Name)"}
 $zip='release/TJ-ID-Studio-v2-win-x64-portable.zip'
 Compress-Archive -Path "$dir/*" -DestinationPath $zip -Force
 $tmp=Join-Path ([IO.Path]::GetTempPath()) ("TJ smoke "+[guid]::NewGuid())

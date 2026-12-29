@@ -66,6 +66,7 @@
 <button (click)="finish(false)">Batal</button><button class="primary" [disabled]="!pv||busy" (click)="finish(true)">Simpan & berikutnya · Enter</button>
 </section></div>}
 @if(tab==='Produksi'){
+@if(exporting){<section>Menyiapkan ZIP {{completed}} / {{target}} <progress [value]="completed" [max]="target"></progress><button (click)="cancel()">Batalkan ZIP</button></section>}
 <section><h2>{{ready}} siap cetak · {{done}} foto tersimpan</h2>
 <button (click)="call('pause')">{{s.paused?'Lanjutkan':'Jeda'}} render</button><button (click)="call('retry')">Coba lagi</button>
 <select [(ngModel)]="scope"><option value="all">Semua siap</option><option value="changed">Revisi berubah</option><option value="selected">Terpilih</option></select>

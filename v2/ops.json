@@ -25,6 +25,9 @@
   "pause": true,
   "retry": true,
   "backup": true,
+  "plan": true,
+  "cancelExport": true,
+  "progress": true,
   "export": true,
   "show": true
 }

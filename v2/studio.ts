@@ -225,26 +225,49 @@ class Studio {
       this.notice = "Kru tersimpan";
     }
   }
+  exporting = false;
+  completed = 0;
+  target = 0;
+  async cancel() {
+    await window.tj.cancelExport();
+  }
   async send() {
-    const count = this.s!.crew.filter(
-      (c) =>
-        c[1] === "Siap cetak" &&
-        (this.scope !== "selected" || this.selection.includes(c[0][0])),
-    ).length;
+    const options = { mode: this.scope, selection: this.selection };
+    const r = await this.call("plan", options);
+    if (!r) return;
+    const { count, total } = r.result;
+    if (!count) {
+      this.err = "Belum ada hasil siap untuk pilihan ini";
+      return;
+    }
     if (
-      confirm(
-        "Maksimal " +
+      !confirm(
+        "Ekspor " +
           count +
           " dari " +
-          this.s!.crew.length +
-          " kru. Setujui paket sesuai pilihan, termasuk jika hanya sebagian siap?",
+          total +
+          " kru. " +
+          (total - count) +
+          " tidak disertakan. Lanjutkan?",
       )
     )
+      return;
+    this.exporting = true;
+    this.target = count;
+    this.completed = 0;
+    const timer = setInterval(async () => {
+      this.completed = (await window.tj.progress()).data || 0;
+    }, 500);
+    try {
       await this.call("export", {
-        mode: this.scope,
-        selection: this.selection,
-        partial: true,
+        ...options,
+        expected: count,
+        partial: count < total,
       });
+    } finally {
+      clearInterval(timer);
+      this.exporting = false;
+    }
   }
   @HostListener("window:keydown", ["$event"]) key(e: KeyboardEvent) {
     if (

@@ -11,3 +11,5 @@ Run 52474792802 Linux PASS, Windows FAIL. Chromium menemukan pustaka Angular bel
 Run 52475212074 Windows FAIL WinError 32 lock.sqlite setelah percobaan koneksi kedua. Tutup koneksi yang gagal memperoleh kunci. Chromium PASS untuk tambah proyek, master CSV tiga kru, Manual 000001, dua desain dan Enter. Uji campuran tingkat layanan PASS 400 simulator, 150 impor, 50 berkas, 450 hadir. Tambahkan jurnal sesi, kandidat, impor dan hash artefak.
 
 Run 52475502652 Linux PASS. Windows lolos tes, masuk electron-builder lalu FAIL. Tidak ada modul native Node di aplikasi. Nonaktifkan rebuild modul Node yang tak diperlukan, rangkum diagnostik build. Tes Linux tambahan termasuk penghentian proses sebelum dan sesudah commit PASS (15 total).
+
+Run 52475891194 Linux PASS. PyInstaller dan Electron selesai, pemeriksaan isi Windows FAIL. Wheel Windows PyMuPDF menyertakan mupdf-devel/lib/mupdfcpp64.lib dan libmuthreads.lib. Ambil modul dan biner runtime saja, kecualikan mupdf-devel dan pertahankan audit. Ekspor menampilkan jumlah pasti, progres, pembatalan dan validasi akhir. Tes struktur dengan PDF kosong PASS.
