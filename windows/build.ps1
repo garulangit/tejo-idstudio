@@ -3,8 +3,23 @@ $ErrorActionPreference="Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 function Invoke-Checked {
     param([string]$File,[string[]]$Argv)
-    & $File @Argv
-    if ($LASTEXITCODE -ne 0) { throw "$File returned $LASTEXITCODE" }
+    if ($env:GITHUB_ACTIONS -eq "true") {
+        $Label = "$([IO.Path]::GetFileName($File)) $($Argv[0]) $($Argv[1])"
+        Write-Host "::notice title=Langkah::$Label"
+        & $File @Argv 2>&1 | Tee-Object -Variable Lines | Out-Host
+        $Code = $LASTEXITCODE
+        if ($Code -ne 0) {
+            $Details = ($Lines | ForEach-Object { "$_" } |
+              Where-Object { $_ -match '(?i)error|failed|exception|assert|traceback|not found|app[\/].+py|tests[\/].+py' -and $_ -notmatch '(?i)https?://|token|password|secret|authorization|signature=' } |
+              Select-Object -Last 12) -join ' / '
+            $Details = $Details -replace '[%\r\n]', ' '
+            Write-Host "::error title=Gagal::$Label ($Code) $($Details.Substring(0,[Math]::Min(2000,$Details.Length)))"
+            throw "$File returned $Code"
+        }
+    } else {
+        & $File @Argv
+        if ($LASTEXITCODE -ne 0) { throw "$File returned $LASTEXITCODE" }
+    }
 }
 $Root=(Get-Location).Path
 $Python=if(Test-Path ".venv/Scripts/python.exe"){ Join-Path $Root ".venv/Scripts/python.exe" }else{"python"}
@@ -37,8 +52,9 @@ $Exe=Join-Path $Stage "TJ-ID-Studio.exe"
 if(!(Test-Path $Exe)){throw "Executable missing"}
 $Bad=Get-ChildItem -Path $Stage -File -Recurse | Where-Object { $_.Name -match '(?i)impact\.ttf|\.sqlite|_Filled\.pdf|Audit_KruID|Dummy_600|\.env$|\.cr3$' }
 if($Bad){throw "Found excluded file(s) in release"}
+Write-Host "::notice title=Langkah::Smoke EXE"
 $Smoke=Start-Process -FilePath $Exe -ArgumentList '--self-test' -Wait -PassThru
-if($Smoke.ExitCode -ne 0){throw "Frozen application failed self-test"}
+if($Smoke.ExitCode -ne 0){Write-Host "::error::Smoke EXE gagal ($($Smoke.ExitCode))"; throw "Frozen application failed self-test"}
 # acceptance.py includes the complete pytest and Playwright suites.
 Invoke-Checked $Python @("tools/acceptance.py","--synthetic","600","--out","$Out/qa")
 $Commit=(git rev-parse HEAD)

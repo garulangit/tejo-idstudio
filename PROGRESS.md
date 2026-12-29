@@ -41,3 +41,7 @@ Linux. ruff check app tests tools/acceptance.py, npm run build dan npm test (2/0
 ## 07 — Packaging dan diagnostik · 2026-12-29 05:28 UTC · work · basis df8ca03
 
 Linux. PyInstaller onedir, app/main.py --diagnostics, --self-test dari sumber dan paket Linux PASS exit 0. ZIP QA 600, 3604 entri, 1200 penanda lulus. Skrip Windows menjalankan suite lengkap, packaging, checksum, smoke launcher dan instalasi pada VM GitHub-hosted. Implementasi menunggu build Windows. T10–T12 belum diterima. Lanjut periksa Actions, restore penuh dan hasil di QA_REPORT.md.
+
+## Verifikasi 8d40c74 · work
+
+Linux PASS 31 pytest (55,16 dtk), 2 Vitest, 1 Playwright (24,2 dtk), kit dan self-test onedir. Pemulihan penuh terkonfirmasi. Windows run 52456757643 FAIL setelah instalasi, tanpa artefak. Host log Actions ditolak oleh proxy. Tambahkan anotasi per langkah lalu uji ulang dari branch work.
