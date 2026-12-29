@@ -1,0 +1,302 @@
+const { app, BrowserWindow, dialog, ipcMain, shell } = require("electron");
+const fs = require("node:fs"),
+  path = require("node:path"),
+  os = require("node:os"),
+  { spawn } = require("node:child_process"),
+  readline = require("node:readline");
+const smoke = process.argv.includes("--smoke");
+if (smoke)
+  app.setPath("userData", fs.mkdtempSync(path.join(os.tmpdir(), "TJ smoke ")));
+if (!app.requestSingleInstanceLock()) app.quit();
+let control,
+  watcher,
+  dirty = true,
+  scanAt = 0,
+  lastScan;
+let child, win, recent, project, output, pending;
+function rpc(op, a = {}) {
+  if (pending || !child || child.exitCode !== null)
+    throw Error("Worker tidak tersedia. Buka ulang aplikasi.");
+  return new Promise((resolve, reject) => {
+    pending = { resolve, reject };
+    child.stdin.write(JSON.stringify({ op, a }) + "\n");
+  });
+}
+async function folder(title) {
+  return (
+    await dialog.showOpenDialog(win, {
+      title,
+      properties: ["openDirectory", "createDirectory"],
+    })
+  ).filePaths[0];
+}
+async function run(event, op, args = {}) {
+  if (
+    event.senderFrame !== win.webContents.mainFrame ||
+    typeof op !== "string" ||
+    !Object.hasOwn(require("./ops.json"), op) ||
+    JSON.stringify(args).length > 100000
+  )
+    throw Error("Perintah ditolak");
+  const a = { ...args };
+  delete a.control;
+  if (op === "cancelExport" || op === "progress") {
+    if (!control) return 0;
+    if (op === "cancelExport") {
+      fs.writeFileSync(path.join(control, "cancel"), "1");
+      return true;
+    }
+    try {
+      return Number(fs.readFileSync(path.join(control, "progress"), "utf8"));
+    } catch {
+      return 0;
+    }
+  }
+  delete a.file;
+  delete a.source;
+  delete a.folder;
+  if (op === "info") return { ...(await rpc(op)), recent: recent?.summary };
+  if (op === "runtimeFolder") {
+    const base = app.isPackaged
+      ? path.join(process.resourcesPath, "worker")
+      : path.join(__dirname, ".venv", "Scripts");
+    const folder = path.join(base, "canon", "runtime");
+    fs.mkdirSync(folder, { recursive: true });
+    const reason = await shell.openPath(folder);
+    if (reason) throw Error("Folder runtime tidak dapat dibuka.");
+    return true;
+  }
+  if (op === "show") return shell.openPath(output || project);
+  if (op === "resume") {
+    op = "open";
+    a.folder = recent?.root;
+    if (!a.folder) return;
+  } else if (op === "restore") {
+    a.source = await folder("Pilih cadangan");
+    if (!a.source) return;
+  }
+  if (op === "manual" || op === "inspect") {
+    a.file = (
+      await dialog.showOpenDialog(win, {
+        properties: ["openFile"],
+        filters: [
+          {
+            name: op === "manual" ? "Foto" : "Data kru",
+            extensions:
+              op === "manual" ? ["jpg", "jpeg", "png"] : ["xlsx", "csv"],
+          },
+        ],
+      })
+    ).filePaths[0];
+    if (!a.file) return;
+  }
+  if (
+    ["create", "restore", "production", "watch", "backup", "export"].includes(
+      op,
+    ) ||
+    (op === "open" && !a.folder) ||
+    (op === "inspect" && a.merge)
+  ) {
+    a.folder = await folder(
+      {
+        create: "Lokasi proyek baru",
+        production: "Pilih lokasi proyek kamera asli",
+        watch: "Folder masuk EOS Utility",
+        inspect: "Folder sumber foto",
+        open: "Buka folder proyek",
+      }[op] || "Folder tujuan",
+    );
+    if (!a.folder) return;
+  }
+  if (op === "unwatch") op = "watch";
+  if (op === "format" || op === "corrections") {
+    if (
+      op === "format" &&
+      !/^(Master-Karyawan|Photo-Merge)\.(xlsx|csv)$/.test(a.format)
+    )
+      throw Error("Format tidak valid");
+    a.file = (
+      await dialog.showSaveDialog(win, {
+        defaultPath: a.format || "Koreksi.csv",
+      })
+    ).filePath;
+    if (!a.file) return;
+  }
+  if (op === "scan") {
+    if (!dirty && lastScan && !lastScan.pending && Date.now() - scanAt < 2000)
+      return lastScan;
+    dirty = false;
+    scanAt = Date.now();
+  }
+  let data;
+  if (op === "export") {
+    if (control) throw Error("Ekspor sedang berjalan");
+    control = fs.mkdtempSync(path.join(os.tmpdir(), "TJ-export-"));
+    try {
+      data = await rpc(op, { ...a, control });
+    } finally {
+      const dir = control;
+      control = undefined;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  } else data = await rpc(op, a);
+  if (op === "scan") lastScan = data;
+  if (
+    ["watch", "connect", "open", "restore", "create", "production"].includes(op)
+  ) {
+    watcher?.close();
+    watcher = undefined;
+    lastScan = undefined;
+    if (op === "watch" && a.folder) {
+      try {
+        watcher = fs.watch(a.folder, () => {
+          dirty = true;
+        });
+        watcher.on("error", () => {
+          dirty = true;
+        });
+      } catch {
+        dirty = true;
+      }
+    }
+  }
+  if (data?.root) {
+    project = data.root;
+    output = undefined;
+    delete data.root;
+  }
+  if (["backup", "export"].includes(op)) output = a.folder;
+  if (data?.state) dirty = true;
+  if (data?.state) {
+    const s = data.state,
+      done = s.crew.filter((c) => c[2]).length;
+    recent = {
+      root: project,
+      summary: {
+        name: s.name,
+        sim: s.sim,
+        saved: s.saved,
+        done,
+        left: s.crew.length - done,
+      },
+    };
+    fs.writeFileSync(
+      path.join(app.getPath("userData"), "last.json"),
+      JSON.stringify(recent),
+    );
+  }
+  return data ?? true;
+}
+app
+  .whenReady()
+  .then(async () => {
+    const base = path.join(process.resourcesPath, "worker");
+    const exe = app.isPackaged
+      ? path.join(base, "worker.exe")
+      : path.join(
+          __dirname,
+          ".venv",
+          process.platform === "win32" ? "Scripts/python.exe" : "bin/python",
+        );
+    child = spawn(
+      exe,
+      app.isPackaged ? [] : [path.join(__dirname, "studio.py")],
+      {
+        cwd: app.isPackaged ? base : __dirname,
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "inherit"],
+      },
+    );
+    child.on("error", () => app.exit(3));
+    child.on("exit", () => {
+      pending?.reject(Error("Worker terhenti"));
+      pending = null;
+    });
+    readline.createInterface({ input: child.stdout }).on("line", (line) => {
+      const p = pending;
+      pending = null;
+      if (!p) return;
+      try {
+        const msg = JSON.parse(line);
+        if (msg.error) p.reject(Error(msg.error));
+        else p.resolve(msg.value);
+      } catch {
+        p.reject(Error("Respons tidak valid"));
+      }
+    });
+    try {
+      recent = JSON.parse(
+        fs.readFileSync(
+          path.join(app.getPath("userData"), "last.json"),
+          "utf8",
+        ),
+      );
+    } catch {}
+    ipcMain.handle("studio", async (...args) => {
+      try {
+        return { data: await run(...args) };
+      } catch (e) {
+        return { error: e.message };
+      }
+    });
+    win = new BrowserWindow({
+      width: 1366,
+      height: 768,
+      minWidth: 980,
+      minHeight: 620,
+      show: !smoke,
+      autoHideMenuBar: true,
+      webPreferences: {
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        preload: path.join(__dirname, "preload.cjs"),
+      },
+    });
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    win.webContents.on("will-navigate", (e) => e.preventDefault());
+    win.webContents.session.setPermissionRequestHandler((_, __, cb) =>
+      cb(false),
+    );
+    win.webContents.on("console-message", (_, d) => {
+      if (smoke) console.log(d.message);
+    });
+    await win.loadFile("index.html");
+    if (smoke) {
+      if (app.isPackaged && !(await rpc("info")).canon) throw Error("Bridge Canon hilang");
+      for (let i = 0; i < 100; i++) {
+        if (
+          await win.webContents.executeJavaScript(
+            "document.querySelectorAll('.formats button').length===4",
+          )
+        )
+          break;
+        if (i === 99) throw Error("UI gagal");
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      const temp = app.getPath("userData"),
+        { root } = await rpc("create", {
+          folder: temp,
+          name: "Tes",
+          sim: true,
+        });
+      const d = ["000001", "Demo", "Kru", "AMI", "", ""];
+      await rpc("edit", { d });
+      await rpc("select", { n: d[0], retake: false });
+      await rpc("connect");
+      let { result } = await rpc("capture");
+      if (result.images.length !== 2) throw Error("Preview");
+      await rpc("finish", { token: result.token });
+      await rpc("tick");
+      const { state } = await rpc("open", { folder: root });
+      if (state.crew[0][1] !== "Simulasi") throw Error("Render gagal");
+      console.log("PASS desktop");
+      app.exit(0);
+    }
+  })
+  .catch((e) => {
+    console.error(e);
+    app.exit(1);
+  });
+app.on("window-all-closed", () => app.quit());
+app.on("will-quit", () => child?.stdin.end());

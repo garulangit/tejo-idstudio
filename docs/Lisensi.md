@@ -1,0 +1,5 @@
+# Catatan dependensi dan distribusi
+
+Target saat ini untuk evaluasi internal. Tinjau hak pakai master, logo, QR dan font dengan pemilik sebelum distribusi. Impact diperoleh secara lokal dari sistem Windows. Installer tidak memasok Impact atau EOS Utility. Poppins dan Oswald memakai SIL OFL 1.1, teks lisensi ada di masing-masing direktori Fonts. Oswald hanya untuk simulasi.
+
+PyMuPDF/MuPDF menawarkan AGPL dan lisensi komersial. Sebelum memberikan executable kepada pihak lain, pemilik wajib meninjau kewajiban penyediaan sumber serta pemberitahuan lisensi atau menggunakan lisensi komersial yang sesuai. PyInstaller memiliki pengecualian untuk paket aplikasi. Pywebview BSD-3-Clause, FastAPI MIT, Uvicorn BSD-3-Clause, watchdog Apache-2.0, openpyxl MIT, FontTools MIT, Pillow HPND, OpenCV Apache-2.0 dengan dependensi biner pihak ketiga, Vue/Pinia/Tailwind MIT dan Lucide ISC dengan pemberitahuan pihak ketiga. Tinjau lisensi binary, codec, model Haar bawaan dan WebView2 pada mesin distribusi. Tidak ada model penghapus latar unduhan atau kode aplikasi pihak ketiga dari daftar referensi.

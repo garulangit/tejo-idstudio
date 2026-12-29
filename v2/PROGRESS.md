@@ -1,0 +1,25 @@
+# v2-rebuild
+Basis work 77c44b7e6ef3cb9776e60c4c1d4a77c3c68945da. V1 memakai Vue, FastAPI, persetujuan dan rekonsiliasi SQLite. Aset dan aplikasi lama tetap terpisah.
+Audit WindowsPhotobooth 7b38cf2 (native/edsdk-bridge, electron/main dan preload, camera.service dan package). Pola yang diambil adalah EVF persisten, proses kamera terpisah, perintah lewat preload dan JPEG dari transfer. Risiko utama adalah callback tanpa identitas setelah putus. Sesi baru harus memutus proses lama. Tidak mengambil kode atau binary referensi.
+
+Kit PASS (python -B tools/check_kit.py). Alur Merge-3 dan pratinjau NIK 000001 PASS, 521/473 ppi. Worker penulis tunggal memiliki transaksi SQLite dan render. Pemantauan EOS memakai kotak masuk dengan konfirmasi manual bagi semua transfer.
+
+Angular AOT PASS. Tests Linux v1 32 Python + 2 Vue PASS. V2 7 tests PASS, soak PASS 120 / 255 / 600 / 600 NIK dan hash cocok setelah impor ulang. Menunggu alur Windows.
+
+Run 52474792802 Linux PASS, Windows FAIL. Chromium menemukan pustaka Angular belum ditautkan, ditambahkan linker sebelum bundle. Sumber C++ EDSDK lokal NOT RUN, tanpa SDK atau perangkat.
+
+Run 52475212074 Windows FAIL WinError 32 lock.sqlite setelah percobaan koneksi kedua. Tutup koneksi yang gagal memperoleh kunci. Chromium PASS untuk tambah proyek, master CSV tiga kru, Manual 000001, dua desain dan Enter. Uji campuran tingkat layanan PASS 400 simulator, 150 impor, 50 berkas, 450 hadir. Tambahkan jurnal sesi, kandidat, impor dan hash artefak.
+
+Run 52475502652 Linux PASS. Windows lolos tes, masuk electron-builder lalu FAIL. Tidak ada modul native Node di aplikasi. Nonaktifkan rebuild modul Node yang tak diperlukan, rangkum diagnostik build. Tes Linux tambahan termasuk penghentian proses sebelum dan sesudah commit PASS (15 total).
+
+Run 52475891194 Linux PASS. PyInstaller dan Electron selesai, pemeriksaan isi Windows FAIL. Wheel Windows PyMuPDF menyertakan mupdf-devel/lib/mupdfcpp64.lib dan libmuthreads.lib. Ambil modul dan biner runtime saja, kecualikan mupdf-devel dan pertahankan audit. Ekspor menampilkan jumlah pasti, progres, pembatalan dan validasi akhir. Tes struktur dengan PDF kosong PASS.
+
+89e2664 PASS run Windows dan Linux 52476309313, PR 52476319367. Pengunduhan ulang oleh proxy cloud ditolak, hash dari runner. Audit lanjut menemukan risiko mengubah data NIK lain lewat Sunting. NIK dikunci dan duplikat ditolak worker. Ditambahkan event folder, pemeriksaan transfer terlambat, indikator JPEG rusak, dan tes beban render. 18 tes Linux PASS, Angular Manual dan Live View sintetis PASS melalui Chromium. Lihat QA.md.
+
+Run 52476936619 Windows FAIL test_late_eos. Tes memakai path pendek RUNNER~1 sementara watcher memakai path kanonis. Periksa keberadaan path hasil resolve sebelum simulasi waktu. Pemeriksaan sesi dan larangan atribusi otomatis tetap berlaku.
+
+## Kamera asli dari 04d8301
+
+WindowsPhotobooth 7b38cf2 memakai EVF persisten, transfer terpisah, dan proses EDSDK. Bridge baru dibangun juga pada Windows CI dengan pengikatan saat runtime, tanpa memasukkan DLL SDK. Tambahkan transport USB langsung PTP melalui WPD untuk R50 (VID 04a9, PID 330d). Referensi perilaku dan format wire Canon diperiksa di libgphoto2 303aa8e, camlibs/ptp2. Implementasi mandiri. Uji C++ Linux dengan transport sintetis PASS. Kamera USB fisik, SDK resmi dan validasi perangkat masih BLOCKED.
+
+67785d4 berhasil dikompilasi di Windows. Tambahkan Uji Live View, pilihan USB atau EDSDK, jalur salin master proyek latihan tanpa foto atau presensi ke proyek kamera, serta panduan R50. PASS 22 tes Linux, lint, build UI, Chromium dan tes PTP sintetis. Uji kontrak DLL di Windows hanya menggunakan direktori sementara setelah paket diekstrak. Lihat anotasi workflow dan PR 2 untuk hasil tiap build. Belum ada pengujian R50 atau SDK resmi.

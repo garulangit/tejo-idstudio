@@ -1,0 +1,4 @@
+formats/*.csv -text
+sample/*.csv -text
+renderer/coordinates.csv -text
+renderer/Templates/Fonts/Oswald/OFL.txt -text
