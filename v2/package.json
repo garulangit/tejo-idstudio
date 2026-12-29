@@ -4,7 +4,7 @@
   "main": "main.cjs",
   "private": true,
   "scripts": {
-    "build": "ngc && esbuild --target=es2016 build/studio.js --bundle --outfile=dist/ui.js",
+    "build": "ngc && node bundle.mjs",
     "start": "npm run build && electron .",
     "typecheck": "ngc --noEmit",
     "test": "python -m unittest discover",

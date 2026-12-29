@@ -5,3 +5,5 @@ Audit WindowsPhotobooth 7b38cf2 (native/edsdk-bridge, electron/main dan preload,
 Kit PASS (python -B tools/check_kit.py). Alur Merge-3 dan pratinjau NIK 000001 PASS, 521/473 ppi. Worker penulis tunggal memiliki transaksi SQLite dan render. Pemantauan EOS memakai kotak masuk dengan konfirmasi manual bagi semua transfer.
 
 Angular AOT PASS. Tests Linux v1 32 Python + 2 Vue PASS. V2 7 tests PASS, soak PASS 120 / 255 / 600 / 600 NIK dan hash cocok setelah impor ulang. Menunggu alur Windows.
+
+Run 52474792802 Linux PASS, Windows FAIL. Chromium menemukan pustaka Angular belum ditautkan, ditambahkan linker sebelum bundle. Sumber C++ EDSDK lokal NOT RUN, tanpa SDK atau perangkat.

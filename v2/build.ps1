@@ -1,6 +1,7 @@
 param([switch]$Canon)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
+$env:PYTHONUTF8="1"
 Set-Location $PSScriptRoot
 python -m venv .venv
 $env:Path="$PWD\.venv\Scripts;$env:Path"
