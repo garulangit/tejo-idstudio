@@ -77,3 +77,7 @@ Hasil regresi menyeluruh dan paket Windows beserta SHA-256 dicatat di Actions da
 ### 2.2 · Perbaikan integritas dari 2856b38
 
 Setelah tes lokal, penambahan panduan ekspor ke docs/04-Produksi.md mengubah salah satu berkas kit. Pemeriksaan arsip sumber serta [Actions](https://github.com/garulangit/tejo-idstudio/actions/runs/52797979696) mendeteksi perbedaan. Kembalikan dokumen kit persis dari 9714079 dan pindahkan panduan ke docs/2.2/EKSPOR.md. SHA-256 seluruh manifest dan tools/check_kit.py kembali PASS tanpa mengubah nilai acuan. Ulangi Actions dari revisi perbaikan.
+
+### 2.2 · Fokus setelah Produksi dari ecee199
+
+[PR Linux dan Windows](https://github.com/garulangit/tejo-idstudio/actions/runs/52798297415) lulus, termasuk ekspor satu NIK dengan Impact di Windows. Dalam [pengulangan terpisah](https://github.com/garulangit/tejo-idstudio/actions/runs/52798289351), Playwright terhenti di Tinjau. Reproduksi lokal setelah berpindah dari Produksi memperlihatkan fokus pencarian berpindah terlambat ke judul. Kini Tinjau mengarahkan fokus ke pencarian. Tes memeriksa fokus lalu mengetik NIK dengan keyboard. Reproduksi dan seluruh alur 1093 × 614 termasuk kedua dialog ekspor kembali lulus. Gabungkan baris galat Playwright pada anotasi CI agar jejak kegagalan terbaca. Tidak mengubah jalur kamera.

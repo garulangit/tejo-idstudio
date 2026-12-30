@@ -50,7 +50,7 @@ jobs:
         run: |
           set -o pipefail
           CHROMIUM=/usr/bin/google-chrome npm run test:ui 2>&1 | tee ui.log || {
-            tail -30 ui.log | sed -E 's/\x1b\[[0-9;]*m//g; s/%/%25/g; s/^/::error::/'
+            tail -30 ui.log | sed -E 's/\x1b\[[0-9;]*m//g; s/%/%25/g' | paste -sd ' ' - | sed 's/^/::error::/'
             exit 1
           }
       - if: runner.os == 'Linux'

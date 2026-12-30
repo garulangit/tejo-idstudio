@@ -291,7 +291,7 @@ export class Session {
     this.query = this.filter = this.notice = this.err = "";
     this.sheet = 0;
     this.drawer = false;
-    this.focus(t === "Foto" ? "search" : "title");
+    this.focus(t === "Foto" || t === "Tinjau" ? "search" : "title");
   }
   formatDate(date?: string) {
     if (!date) return "";
