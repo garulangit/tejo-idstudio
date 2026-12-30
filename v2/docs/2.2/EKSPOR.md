@@ -1,6 +1,6 @@
 # Tejo Card Studio 2.2.0 · Bukti ekspor
 
-Basis main `971407913f7e779e3a0fc748785b7f35184777bc`. Satu fase fitur di `v2.2-export-checklist`. [Panduan operator](../../README.md) · [Aturan produksi](../04-Produksi.md) · [Tes paket](../../test_export.py) · [Tes dialog](../../tools/ui/export.cjs)
+Basis main `971407913f7e779e3a0fc748785b7f35184777bc`. Satu fase fitur di `v2.2-export-checklist`. [Panduan operator](../../README.md) · [Spesifikasi kit awal 2.0](../04-Produksi.md) · [Tes paket](../../test_export.py) · [Tes dialog](../../tools/ui/export.cjs)
 
 ## Dampak untuk satu NIK
 
@@ -36,6 +36,14 @@ Pengujian membuat arsip aktual di direktori sementara, memeriksa CRC, isi, jumla
 | Semua 12 jenis | 17.467.194 | `belakang-pdf/master-belakang.pdf`<br>`belakang-jpg/master-belakang.jpg`<br>`belakang-png/master-belakang.png`<br>`idcard-pdf/idcard-Simulasi-000001-Pramudi.pdf`<br>`idcard-jpg/idcard-Simulasi-000001-Pramudi.jpg`<br>`idcard-png/idcard-Simulasi-000001-Pramudi.png`<br>`idboard-pdf/idboard-Simulasi-000001-Pramudi.pdf`<br>`idboard-jpg/idboard-Simulasi-000001-Pramudi.jpg`<br>`idboard-png/idboard-Simulasi-000001-Pramudi.png`<br>`gabungan-idcard/gabungan-idcard.pdf`<br>`gabungan-idboard/gabungan-idboard.pdf`<br>`dupleks/dupleks.pdf`<br>`Cetak.txt` |
 | idboard-pdf · 2 kru | 8.301.609 | `idboard-Simulasi-000001-Pramudi.pdf`<br>`idboard-Sári-W-000002-Staf-IT.pdf`<br>`Cetak.txt` |
 | dupleks · 2 kru | 3.317.560 | `dupleks.pdf`<br>`Cetak.txt` |
+
+## Aturan isi ZIP mulai 2.2
+
+Ketentuan berikut menggantikan penamaan NIK saja pada spesifikasi awal kit. Nama, NIK dan jabatan dapat dibaca penerima. Batasi akses ZIP percetakan.
+
+PDF ID Card depan per kru dipilih saat belum ada preferensi. Setiap format tiap desain adalah satu jenis. Satu pilihan menempatkan seluruh berkas di akar ZIP. Lebih dari satu pilihan memakai satu subfolder untuk tiap jenis. Cetak.txt selalu di akar. PDF siap cetak dipakai apa adanya. JPG dan PNG serta dokumen gabungan dibuat hanya ketika diminta.
+
+Nama per kru mengikuti `idcard-<nama>-<nik>-<jabatan>.<format>` atau `idboard-<nama>-<nik>-<jabatan>.<format>`. Teks selain NIK dinormalisasi ke NFC. Pemisah dan tanda baca menjadi tanda hubung. Nama dan jabatan masing-masing dibatasi 44 karakter dan 80 byte UTF-8 untuk jalur berkas, tanpa mengubah isi desain. Benturan setelah normalisasi dan pelipatan kapital membatalkan seluruh paket.
 
 ## Pemeriksaan tambahan
 

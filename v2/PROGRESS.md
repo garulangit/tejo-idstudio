@@ -73,3 +73,7 @@ Pada d216beb Windows lulus EXE, tema, skala Electron 1/1,25/1,5, SHA256 dan ekst
 Branch v2.2-export-checklist. Bawaan PDF depan dan Cetak.txt untuk satu NIK sintetis turun dari 17.466.531 menjadi 881.302 byte. Verifikasi kelengkapan, persetujuan parsial, identitas dan nama berkas. Tes awal mendeteksi pembuatan raster yang tidak diminta serta fokus hilang saat Esc. Keduanya sudah diperbaiki. PASS lokal kit, lint, build, preferensi proyek, 38 tes Python, 4.095 variasi jalur, 18 ZIP serta Playwright khusus ekspor pada 12 konfigurasi dan dua tema. Bukti di [EKSPOR.md](docs/2.2/EKSPOR.md).
 
 Hasil regresi menyeluruh dan paket Windows beserta SHA-256 dicatat di Actions dan PR per revisi. Tanpa perubahan kamera, dependensi maupun artwork cetak. Uji kamera fisik dan cetak tidak dijalankan dalam fase ini. Tunggu audit dan persetujuan pemilik sebelum merge. Fase berikutnya memakai cabang baru dari main setelah 2.2 digabung.
+
+### 2.2 · Perbaikan integritas dari 2856b38
+
+Setelah tes lokal, penambahan panduan ekspor ke docs/04-Produksi.md mengubah salah satu berkas kit. Pemeriksaan arsip sumber serta [Actions](https://github.com/garulangit/tejo-idstudio/actions/runs/52797979696) mendeteksi perbedaan. Kembalikan dokumen kit persis dari 9714079 dan pindahkan panduan ke docs/2.2/EKSPOR.md. SHA-256 seluruh manifest dan tools/check_kit.py kembali PASS tanpa mengubah nilai acuan. Ulangi Actions dari revisi perbaikan.
