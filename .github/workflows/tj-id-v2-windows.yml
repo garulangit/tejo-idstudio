@@ -1,4 +1,4 @@
-name: TJ ID Studio v2
+name: Tejo Card Studio 2.1
 on:
   workflow_dispatch:
   push:
@@ -31,6 +31,7 @@ jobs:
         with:
           node-version: '24'
       - if: runner.os == 'Linux'
+        name: Instalasi, kit, lint dan PTP sintetis
         run: |
           npm ci --no-audit
           npm run setup
@@ -38,10 +39,26 @@ jobs:
           npm run lint
           g++ -std=c++20 -Wall -Wextra -Werror native/test_ptp.cpp -o "$RUNNER_TEMP/test_ptp"
           "$RUNNER_TEMP/test_ptp"
+      - if: runner.os == 'Linux'
+        name: Angular dan regresi worker
+        run: |
           npm run build
           npm test
+          node --test tools/ui/recent.test.cjs
+      - if: runner.os == 'Linux'
+        name: Alur operator Playwright
+        run: |
+          set -o pipefail
+          CHROMIUM=/usr/bin/google-chrome npm run test:ui 2>&1 | tee ui.log || {
+            tail -30 ui.log | sed -E 's/\x1b\[[0-9;]*m//g; s/%/%25/g; s/^/::error::/'
+            exit 1
+          }
+      - if: runner.os == 'Linux'
+        name: Integritas 600 dan beban campuran
+        run: |
           python tools/simulate.py --out sample/Batch --count 600 --delay 0
           npm run soak
+          python mixed.py
       - if: runner.os == 'Linux' && github.event_name != 'pull_request'
         name: Render 600 pasang sintetis dan periksa hash
         run: |
@@ -61,9 +78,31 @@ jobs:
       - if: runner.os == 'Windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: TJ-ID-Studio-v2-win-x64-portable
+          name: TJ-ID-Studio-v2.1-win-x64-portable
           path: |
-            v2/release/*.zip
+            v2/release/TJ-ID-Studio-v2.1-win-x64-portable.zip
+            v2/release/icon.png
             v2/release/*.txt
           if-no-files-found: error
           retention-days: 14
+      - if: runner.os == 'Windows'
+        name: Unduh kembali paket dari Actions
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: TJ-ID-Studio-v2.1-win-x64-portable
+          path: v2/build/unduh
+      - if: runner.os == 'Windows'
+        name: Verifikasi unduhan dan EXE hasil ekstraksi
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'build/unduh/TJ-ID-Studio-v2.1-win-x64-portable.zip'
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash
+          if ($actual -ne (Get-FileHash 'release/TJ-ID-Studio-v2.1-win-x64-portable.zip').Hash) {throw 'SHA unduhan berbeda'}
+          if ((Get-Content 'build/unduh/SHA256SUMS.txt') -ne "$actual  $(Split-Path $zip -Leaf)") {throw 'Checksum salah'}
+          $target = Join-Path $env:RUNNER_TEMP 'Tejo 2.1 hasil unduhan'
+          Expand-Archive $zip $target
+          $app = Start-Process "$target/Tejo Card Studio.exe" -ArgumentList '--smoke' -PassThru
+          if (!$app.WaitForExit(120000)) { $app.Kill(); throw 'Timeout smoke unduhan' }
+          if ($app.ExitCode -ne 0) {throw "Smoke unduhan gagal $($app.ExitCode)"}
+          Write-Host "::notice::PASS unduh ulang, SHA256, ekstraksi dan smoke EXE. $actual"

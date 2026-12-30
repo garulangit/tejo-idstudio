@@ -1,16 +1,17 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
     />
-    <title>TJ ID Studio</title>
+    <title>Tejo Card Studio · 2.1.0</title>
+    <script src="theme.js"></script>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <tj-studio></tj-studio>
+    <tj-studio><div class="startup" role="status"><img src="brand/tejo-light.svg" width="38" height="38" alt="">Memuat Tejo Card Studio…</div></tj-studio>
     <script src="dist/ui.js"></script>
   </body>
 </html>

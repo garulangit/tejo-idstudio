@@ -1,0 +1,280 @@
+@if (u.active; as d) {
+  <div class="identity">
+    <b>{{ d[0] }}</b><strong>{{ d[1] }}</strong
+    ><span>{{ d[2] }} · {{ d[3] }}</span> <span class="grow"></span
+    ><span>{{ u.reviewing ? "Tanpa presensi" : "Sesi aktif" }}</span>
+    <button
+      id="drawerBtn"
+      class="narrow"
+      [attr.aria-expanded]="u.drawer"
+      (click)="u.drawer = !u.drawer; u.focus('tools')"
+    >
+      <tj-icon name="settings" />Kontrol
+    </button>
+  </div>
+  @let review = u.pv && !u.showLive;
+  <div class="bench" [class.proofs]="review" [class.live]="!review">
+    <div
+      class="stage"
+      id="stage"
+      tabindex="0"
+      aria-label="Bidang foto dan pintasan"
+    >
+      @if (review && u.pv; as pv) {
+        <figure>
+          <figcaption>
+            Foto terpilih · {{ pv.index + 1 }} / {{ pv.count }}
+          </figcaption>
+          <img
+            width="720"
+            height="960"
+            tabindex="0"
+            role="button"
+            (click)="u.zoom('Foto terpilih', pv.photo)"
+            (keydown.enter)="
+              $event.stopPropagation(); u.zoom('Foto terpilih', pv.photo)
+            "
+            (keydown.space)="
+              $event.preventDefault();
+              $event.stopPropagation();
+              u.zoom('Foto terpilih', pv.photo)
+            "
+            [src]="'data:image/jpeg;base64,' + pv.photo"
+            alt="Foto sumber terpilih"
+          />
+        </figure>
+        @for (proof of [pv]; track proof.token) {
+          @for (title of ["ID Card", "ID Board"]; track title; let j = $index) {
+            <figure>
+              <figcaption>
+                {{ title }}
+                <span [class.warning]="pv.ppi[j] < 300"
+                  >{{ pv.ppi[j] }} ppi</span
+                >
+              </figcaption>
+              <img
+                width="760"
+                height="480"
+                [src]="'data:image/jpeg;base64,' + proof.images[j]"
+                [alt]="title"
+                tabindex="0"
+                role="button"
+                (click)="u.zoom(title, proof.images[j])"
+                (keydown.enter)="
+                  $event.stopPropagation(); u.zoom(title, proof.images[j])
+                "
+                (keydown.space)="
+                  $event.preventDefault();
+                  $event.stopPropagation();
+                  u.zoom(title, proof.images[j])
+                "
+                (load)="u.loadedProof(proof.token, title)"
+                (error)="u.err = 'Pratinjau gagal. Pilih kandidat lagi.'"
+              />
+            </figure>
+          }
+        }
+      } @else if (u.frame) {
+        <figure>
+          <figcaption>
+            {{
+              u.s?.sim
+                ? "Live View · Simulator"
+                : "Live View · " + u.backendLabel
+            }}
+          </figcaption>
+          <img
+            width="720"
+            height="960"
+            [src]="'data:image/jpeg;base64,' + u.frame"
+            alt="Live View"
+          />
+        </figure>
+      } @else {
+        <div class="empty">
+          <tj-icon [name]="u.mode === 'Foto Manual' ? 'image' : 'camera'" />
+          <h2>
+            {{
+              u.mode === "Foto Manual"
+                ? "Foto manual"
+                : u.s?.sim
+                  ? "Kamera latihan"
+                  : "Kamera Live"
+            }}
+          </h2>
+          <p>
+            {{
+              u.mode === "Foto Manual"
+                ? "Pilih foto atau periksa kiriman EOS Utility."
+                : u.cameraStatus
+            }}
+          </p>
+        </div>
+      }
+    </div>
+    <aside id="tools" tabindex="-1" [class.open]="u.drawer">
+      <div class="crewDetail">
+        <small>Identitas kru</small><strong>{{ d[1] }}</strong>
+        <span>{{ d[0] }} · {{ d[2] }}</span
+        ><span>{{ d[3] }} {{ d[4] }}</span>
+      </div>
+      <button
+        class="narrow"
+        aria-label="Tutup kontrol"
+        (click)="u.drawer = false; u.focus('drawerBtn')"
+      >
+        <tj-icon name="close" />
+      </button>
+      @if (review && u.pv; as pv) {
+        <h3>Koreksi desain</h3>
+        <div class="switch">
+          @for (t of ["ID Card", "ID Board"]; track t; let j = $index) {
+            <button
+              [attr.aria-pressed]="u.cropSide === j"
+              (click)="u.cropSide = j"
+            >
+              {{ t }}
+            </button>
+          }
+        </div>
+        @for (
+          label of ["Zoom", "Geser X", "Geser Y"];
+          track label;
+          let k = $index
+        ) {
+          <label
+            >{{ label
+            }}<input
+              type="range"
+              [min]="k ? 0 : 1"
+              [max]="k ? 1 : 5"
+              step="0.01"
+              [disabled]="u.busy"
+              [value]="pv.crop[u.cropSide][k]"
+              (change)="u.crop(u.cropSide, k, +$any($event.target).value)"
+          /></label>
+        }
+        <div class="inline">
+          <button
+            (click)="u.crop(u.cropSide, 3, (pv.crop[u.cropSide][3] + 90) % 360)"
+          >
+            Putar 90°</button
+          ><button (click)="u.crop(u.cropSide, -1, 0)">Reset</button>
+        </div>
+        @if (pv.history.length) {
+          <label
+            >Riwayat foto dan crop<select
+              [disabled]="u.busy"
+              [ngModel]="u.revision"
+              (ngModelChange)="u.picture('revision', { id: $event })"
+            >
+              <option disabled value="">Kandidat saat ini</option>
+              @for (id of pv.history; track id; let i = $index) {
+                <option [value]="id">
+                  Revisi {{ i + 1
+                  }}{{ i === pv.history.length - 1 ? " · terakhir" : "" }}
+                </option>
+              }
+            </select></label
+          >
+        }
+        @if (!u.info.impact && !u.s?.sim) {
+          <p class="warning">Board tertahan hingga Impact terpasang.</p>
+        }
+      }
+      @if (u.mode === "Kamera Live") {
+        <tj-camera />
+      } @else {
+        <h3>Foto Manual</h3>
+        <button
+          id="connect"
+          [class.primary]="!u.pv"
+          [disabled]="u.busy"
+          (click)="u.picture('manual')"
+        >
+          Pilih foto
+        </button>
+        <button [disabled]="u.busy" (click)="u.monitor()">
+          {{ u.watch ? "Hentikan pemantauan" : "Pantau folder EOS" }}
+        </button>
+        @if (u.watch) {
+          <p>
+            Folder dipantau · {{ u.pending }} transfer · {{ u.broken }} JPEG
+            rusak
+          </p>
+        }
+        @if (u.s?.inbox?.length) {
+          <p>Perlu cek · Cocokkan foto dengan NIK sebelum menyimpan.</p>
+          @for (h of u.s?.inbox; track h; let i = $index) {
+            <button (click)="u.picture('inbox', { h })">
+              Periksa foto {{ i + 1 }} · {{ h.slice(0, 6) }}
+            </button>
+          }
+        }
+      }
+    </aside>
+  </div>
+  <dialog class="lightbox" id="zoom" aria-labelledby="zoomTitle" #zoom>
+    <div class="inline">
+      <h2 id="zoomTitle">{{ u.zoomTitle }} · {{ d[0] }} · {{ d[1] }}</h2>
+      <button autofocus (click)="zoom.close()">Tutup pratinjau</button>
+    </div>
+    @if (u.zoomPhoto) {
+      <img
+        [src]="'data:image/jpeg;base64,' + u.zoomPhoto"
+        [alt]="u.zoomTitle"
+      />
+    }
+  </dialog>
+  <div class="actions">
+    <button [disabled]="u.identityLocked" (click)="u.finish(false)">
+      Batal
+    </button>
+    @if (u.pv; as pv) {
+      <div class="strip">
+        @for (th of pv.thumbs; track $index; let i = $index) {
+          <button
+            [attr.aria-pressed]="!u.showLive && pv.index === i"
+            [attr.aria-label]="'Kandidat ' + (i + 1)"
+            (click)="u.jump(i)"
+          >
+            <img
+              width="32"
+              height="42"
+              [src]="'data:image/jpeg;base64,' + th"
+              alt=""
+            />{{ i + 1 }}
+          </button>
+        }
+      </div>
+    }
+    <span class="grow"></span>
+    @if (u.model) {
+      @if (review) {
+        <button
+          [disabled]="u.busy"
+          (click)="u.showLive = true; u.focus('stage')"
+        >
+          Ambil ulang
+        </button>
+      } @else {
+        <button
+          class="shutter"
+          [disabled]="u.busy || !u.frame"
+          (click)="u.picture('capture')"
+        >
+          <tj-icon name="camera" />Jepret · Spasi
+        </button>
+      }
+    }
+    @if (review) {
+      <button
+        class="primary"
+        [disabled]="u.identityLocked || !u.synced"
+        (click)="u.finish(true)"
+      >
+        <tj-icon name="ok" />Simpan &amp; lanjut
+      </button>
+    }
+  </div>
+}

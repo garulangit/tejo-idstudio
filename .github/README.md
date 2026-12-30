@@ -1,9 +1,9 @@
-# TJ ID Studio 2.0
+# Tejo Card Studio 2.1.0
 
-**[Unduh ZIP portable Windows x64](https://github.com/garulangit/tejo-idstudio/releases/latest/download/TJ-ID-Studio-v2-win-x64-portable.zip)** · [Panduan instalasi dan Canon EOS R50](../v2/README.md) · [QA](../v2/QA.md) · [Rilis dan checksum](https://github.com/garulangit/tejo-idstudio/releases/latest)
+Aplikasi Windows x64 lokal untuk foto, ID Card dan ID Board kru Trans Jogja. Kandidat evaluasi internal.
 
-Ekstrak seluruh ZIP dan jalankan **TJ ID Studio.exe**. Unduhan dari Releases bisa langsung diekstrak satu kali. Untuk proyek latihan lama, pilih **Buat proyek kamera asli** agar daftar kru disalin ke proyek terpisah.
+[Build Windows dan Linux](workflows/tj-id-v2-windows.yml) · [Panduan operator dan Kamera Live](../v2/README.md) · [Audit](../v2/docs/2.1/AUDIT.md) · [Desain](../v2/docs/2.1/DESIGN.md) · [QA dan tema](../v2/docs/2.1/TEMA.md) · [Audit SDK](../v2/docs/2.1/SDK.md) · [Kompatibilitas](../v2/docs/2.1/KAMERA.md)
 
-Pengembangan versi utama berlangsung di [v2](../v2/). Gunakan [workflow v2](workflows/tj-id-v2-windows.yml) untuk build Windows. Paket evaluasi internal ini belum ditandatangani. Live View dan jepret langsung masih memerlukan verifikasi pada EOS R50 fisik.
+Unduh **TJ-ID-Studio-v2.1-win-x64-portable** dari [Actions](https://github.com/garulangit/tejo-idstudio/actions/workflows/tj-id-v2-windows.yml) pada commit yang telah lulus. Ekstrak, periksa SHA256SUMS.txt dan ekstrak seluruh ZIP portable ke folder baru. Jalankan **Tejo Card Studio.exe** dari folder lengkap. Paket tanpa tanda tangan digital, SDK Canon atau Impact. Gunakan salinan proyek untuk evaluasi.
 
-[Arsip versi sebelumnya](../README.md)
+[Rilis v2.0.0](https://github.com/garulangit/tejo-idstudio/releases/tag/v2.0.0) · [Arsip v1](../README.md)

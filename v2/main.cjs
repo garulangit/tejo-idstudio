@@ -7,6 +7,7 @@ const fs = require("node:fs"),
 const smoke = process.argv.includes("--smoke");
 if (smoke)
   app.setPath("userData", fs.mkdtempSync(path.join(os.tmpdir(), "TJ smoke ")));
+app.setAppUserModelId("id.tj.studio");
 if (!app.requestSingleInstanceLock()) app.quit();
 let control,
   watcher,
@@ -33,6 +34,9 @@ async function folder(title) {
 async function run(event, op, args = {}) {
   if (
     event.senderFrame !== win.webContents.mainFrame ||
+    !args ||
+    typeof args !== "object" ||
+    Array.isArray(args) ||
     typeof op !== "string" ||
     !Object.hasOwn(require("./ops.json"), op) ||
     JSON.stringify(args).length > 100000
@@ -55,7 +59,20 @@ async function run(event, op, args = {}) {
   delete a.file;
   delete a.source;
   delete a.folder;
-  if (op === "info") return { ...(await rpc(op)), recent: recent?.summary };
+  if (op === "info")
+    return {
+      ...(await rpc(op)),
+      recent: recent && { ...recent.summary, location: recent.root },
+    };
+  if (op === "importSdk") {
+    const { filePaths } = await dialog.showOpenDialog(win, {
+      title: "Impor paket Canon EDSDK resmi Windows",
+      properties: ["openFile"],
+      filters: [{ name: "Paket SDK (.zip)", extensions: ["zip"] }],
+    });
+    if (!filePaths[0]) return;
+    return rpc("importSdk", { file: filePaths[0] });
+  }
   if (op === "runtimeFolder") {
     const base = app.isPackaged
       ? path.join(process.resourcesPath, "worker")
@@ -162,6 +179,7 @@ async function run(event, op, args = {}) {
   }
   if (data?.root) {
     project = data.root;
+    data.location = project;
     output = undefined;
     delete data.root;
   }
@@ -224,14 +242,11 @@ app
         p.reject(Error("Respons tidak valid"));
       }
     });
-    try {
-      recent = JSON.parse(
-        fs.readFileSync(
-          path.join(app.getPath("userData"), "last.json"),
-          "utf8",
-        ),
+    if (!smoke)
+      recent = require("./recent.cjs").readRecent(
+        app.getPath("userData"),
+        app.getPath("appData"),
       );
-    } catch {}
     ipcMain.handle("studio", async (...args) => {
       try {
         return { data: await run(...args) };
@@ -242,9 +257,11 @@ app
     win = new BrowserWindow({
       width: 1366,
       height: 768,
-      minWidth: 980,
-      minHeight: 620,
-      show: !smoke,
+      backgroundColor: "#090909",
+      minWidth: 874,
+      minHeight: 500,
+      icon: path.join(__dirname, "brand", "tejo.ico"),
+      show: false,
       autoHideMenuBar: true,
       webPreferences: {
         sandbox: true,
@@ -252,6 +269,13 @@ app
         nodeIntegration: false,
         preload: path.join(__dirname, "preload.cjs"),
       },
+    });
+    win.webContents.on("will-prevent-unload", () => {
+      dialog.showMessageBoxSync(win, {
+        message:
+          "Selesaikan atau batalkan pekerjaan aktif sebelum menutup Tejo Card Studio.",
+        buttons: ["Kembali"],
+      });
     });
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (e) => e.preventDefault());
@@ -261,9 +285,9 @@ app
     win.webContents.on("console-message", (_, d) => {
       if (smoke) console.log(d.message);
     });
+    if (!smoke) win.once("ready-to-show", () => win.show());
     await win.loadFile("index.html");
     if (smoke) {
-      if (app.isPackaged && !(await rpc("info")).canon) throw Error("Bridge Canon hilang");
       for (let i = 0; i < 100; i++) {
         if (
           await win.webContents.executeJavaScript(
@@ -274,6 +298,36 @@ app
         if (i === 99) throw Error("UI gagal");
         await new Promise((r) => setTimeout(r, 150));
       }
+      if (app.isPackaged && !(await rpc("info")).canon)
+        throw Error("Bridge Canon hilang");
+      if (
+        !(await win.webContents.executeJavaScript(
+          "document.title.includes('Tejo Card Studio') && document.querySelectorAll('nav .stop').length === 5 && document.querySelector('.brand img').naturalWidth > 0",
+        ))
+      )
+        throw Error("Navigasi atau identitas tidak termuat");
+      const scale = Number(
+        app.commandLine.getSwitchValue("force-device-scale-factor") || "0",
+      );
+      const screen = await win.webContents.executeJavaScript(`(()=>{
+        const root=document.documentElement;
+        const bg=()=>getComputedStyle(document.body).backgroundColor;
+        const dark=bg();
+        document.querySelector(".themeButton").click();
+        const light=bg();
+        document.querySelector(".themeButton").click();
+        return {dark,light,scale:devicePixelRatio,width:innerWidth,scroll:root.scrollWidth,
+          api:["importSdk","detect","adjust"].every(op=>typeof window.tj[op]==="function")};
+      })()`);
+      if (
+        !screen.api ||
+        screen.dark !== "rgb(9, 9, 9)" ||
+        screen.light !== "rgb(245, 246, 247)" ||
+        screen.width !== screen.scroll ||
+        (scale && Math.abs(screen.scale - scale) > 0.02)
+      )
+        throw Error("Tampilan paket " + JSON.stringify(screen));
+      console.log("PASS tema dan skala", screen.scale);
       const temp = app.getPath("userData"),
         { root } = await rpc("create", {
           folder: temp,
@@ -288,8 +342,22 @@ app
       if (result.images.length !== 2) throw Error("Preview");
       await rpc("finish", { token: result.token });
       await rpc("tick");
+      await rpc("create", { folder: temp, name: "Kontrol", sim: true });
       const { state } = await rpc("open", { folder: root });
       if (state.crew[0][1] !== "Simulasi") throw Error("Render gagal");
+      const review = await rpc("select", {
+        n: d[0],
+        retake: true,
+        review: true,
+      });
+      if (
+        !review.result.photo ||
+        review.result.thumbs.length !== 1 ||
+        review.result.history.length !== 1
+      )
+        throw Error("Riwayat gagal");
+      await rpc("revision", { id: review.result.history[0] });
+      await rpc("finish");
       console.log("PASS desktop");
       app.exit(0);
     }

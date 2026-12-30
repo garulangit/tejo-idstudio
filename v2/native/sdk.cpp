@@ -1,6 +1,7 @@
 #include "device.hpp"
 #include "canon_api.hpp"
 #include <cstring>
+#include <cstdio>
 
 namespace tj {
 using namespace canon;
@@ -19,6 +20,17 @@ class Eos final : public tj::Device {
                 api.release(value);
         }
     };
+    int savedIso = -1;
+    // Retry hanya operasi idempoten, tidak pernah perintah jepret atau unduhan.
+    template<class F> Word retry(F operation) {
+        for (int i=0;;++i) {
+            auto rc = operation();
+            if ((rc != Busy && rc != BusyPTP) || i == 4) return rc;
+            if (initialized) sdk.events();
+            if (!connected) return 0x80;
+            Sleep(80 * (i+1));
+        }
+    }
     static void check(Word code) {
         if (!code)
             return;
@@ -28,18 +40,20 @@ class Eos final : public tj::Device {
             throw std::runtime_error("AF_FAILED");
         if (code == 0xc1 || code == 0x80)
             throw std::runtime_error("DISCONNECTED");
-        if (code == 0x8d06 || code == 0x8d07)
+        if (code == 0x8d06 || code == 0x8d07 || code == 0x8d08)
             throw std::runtime_error("CARD");
         if (code == 0x8d0e || code == 0x8d0d)
             throw std::runtime_error("PHOTO_MODE");
-        throw std::runtime_error("SDK_ERROR");
+        char message[32];
+        std::snprintf(message, sizeof message, "SDK_ERROR_%08X", static_cast<unsigned>(code));
+        throw std::runtime_error(message);
     }
     Word get(Word id) {
         Word result{};
-        check(sdk.read(camera, id, 0, sizeof result, &result));
+        check(retry([&]{ return sdk.read(camera, id, 0, sizeof result, &result); }));
         return result;
     }
-    Word put(Word id, Word value) { return sdk.write(camera, id, 0, sizeof value, &value); }
+    Word put(Word id, Word value) { return retry([&]{ return sdk.write(camera, id, 0, sizeof value, &value); }); }
     // Handler SDK hanya menyimpan referensi. Unduh setelah EdsGetEvent selesai.
     static Word WINAPI objectEvent(Word event, Handle object, void *ctx) noexcept {
         auto &self = *static_cast<Eos *>(ctx);
@@ -98,7 +112,7 @@ class Eos final : public tj::Device {
         return std::string(device.model, strnlen_s(device.model, sizeof device.model));
     }
     void connect() override {
-        check(sdk.open(camera));
+        check(retry([&]{ return sdk.open(camera); }));
         opened = true;
         check(sdk.onObject(camera, Objects, objectEvent, this));
         check(sdk.onState(camera, States, stateEvent, this));
@@ -111,7 +125,15 @@ class Eos final : public tj::Device {
         configured = true;
         if (originalSave != Host)
             check(put(SaveTo, Host));
-        check(sdk.capacity(camera, {0x7fffffff, 4096, 1}));
+        check(retry([&]{return sdk.capacity(camera, {0x7fffffff, 4096, 1});}));
+        Choices choices{};
+        Word current{};
+        if (!sdk.read(camera, Iso, 0, sizeof current, &current) &&
+            !sdk.describe(camera, Iso, &choices) && choices.count > 0 && choices.count <= 128) {
+            savedIso = iso = static_cast<int>(current);
+            for (int i=0;i<choices.count;++i)
+                if (choices.values[i] >= 0) isoChoices.push_back(choices.values[i]);
+        }
     }
     void start() override {
         live = true;
@@ -137,6 +159,24 @@ class Eos final : public tj::Device {
         check(code);
         return copy(stream.value, MaxFrame);
     }
+    void focus() override {
+        auto on = sdk.command(camera, EvfAf, 1);
+        if (!on) {
+            for (int i=0;i<10 && connected; ++i) {
+                Sleep(40);
+                auto event = sdk.events();
+                if (event) { on = event; break; }
+            }
+        }
+        auto off = sdk.command(camera, EvfAf, 0);
+        check(on);
+        check(off);
+    }
+    void setIso(int value) override {
+        require(std::find(isoChoices.begin(), isoChoices.end(), value) != isoChoices.end(), "UNSUPPORTED");
+        check(put(Iso, value));
+        iso = static_cast<int>(get(Iso));
+    }
     void press(bool af) override {
         raw = false;
         auto code = sdk.command(camera, Shutter, af ? Full : ManualFull);
@@ -145,7 +185,7 @@ class Eos final : public tj::Device {
         check(off);
     }
     Bytes poll(bool armed) override {
-        check(sdk.events());
+        check(retry([&]{ return sdk.events(); }));
         require(connected, "DISCONNECTED");
         require(!failed, "CAPTURE_FAILED");
         require(!duplicate, "STALE_SESSION");
@@ -186,7 +226,8 @@ class Eos final : public tj::Device {
                 sdk.cancel(item.value);
                 check(rc);
             }
-            check(sdk.complete(item.value));
+            rc = sdk.complete(item.value);
+            if (rc) { sdk.cancel(item.value); check(rc); }
             result = copy(stream.value, MaxPhoto);
             require(result.size() == meta.length && jpeg(result), "INVALID_JPEG");
         }
@@ -202,6 +243,8 @@ class Eos final : public tj::Device {
                     sdk.release(h);
                 }
             stop();
+            if (connected && savedIso >= 0 && iso != savedIso)
+                put(Iso, static_cast<Word>(savedIso));
             if (connected && configured && originalSave != Host)
                 put(SaveTo, originalSave);
             sdk.close(camera);

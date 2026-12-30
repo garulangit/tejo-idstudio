@@ -40,13 +40,20 @@ def check(root):
     print("::notice::USB probe " + usb.get("error", "R50 detected"))
     (root / "runtime").mkdir()
     shutil.copy2(sys.argv[2], root / "runtime" / "EDSDK.dll")
+    assert probe("edsdk")["error"] == "SDK_HASH"
+    (root / "runtime" / "EDSDK.dll").rename(root / "runtime" / "test_runtime.dll")
+    camera.BRIDGE = root / "test_bridge.exe"
+    shutil.copy2(sys.argv[3], camera.BRIDGE)
     preview, photo = root / "preview.jpg", root / "photo.jpg"
     shutil.copy2("sample/Photos/000001.jpg", preview)
     shutil.copy2("sample/Photos/000002.jpg", photo)
     assert preview.read_bytes() != photo.read_bytes()
     with closing(camera.Camera(False, "edsdk")) as cam:
-        assert cam.model == "Canon EOS R50 TEST" and cam.battery == 85
+        assert cam.model == "Canon EOS R50" and cam.battery == 85
         assert base64.b64decode(cam.latest()) == preview.read_bytes()
+        assert cam.settings()["iso"] == 72
+        cam.adjust("focus")
+        assert cam.adjust("iso", 80)["iso"] == 80
         session = camera.uuid4()
         assert cam.capture(session) == photo.read_bytes()
         seq = cam.seq
@@ -58,7 +65,9 @@ def check(root):
         cam.autofocus = False
         assert cam.capture(session) == photo.read_bytes()
     assert (root / "restored.txt").read_text() == "OK"
-    print("::notice::PASS bridge.exe synthetic ABI, EVF, JPEG, retake, restore")
+    print(
+        "::notice::PASS bridge.exe reject invalid DLL, synthetic ABI, busy, ISO, AF, EVF, JPEG, retake, restore"
+    )
 
 
 if __name__ == "__main__":

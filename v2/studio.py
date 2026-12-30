@@ -21,7 +21,8 @@ from pathlib import Path
 from openpyxl import load_workbook
 from PIL import Image, ImageOps
 
-from camera import BRIDGE, Camera, has_runtime, simulator
+import sdk_package
+from camera import BRIDGE, Camera, detect, simulator
 from renderer import render as R
 
 HERE = Path(__file__).resolve().parent
@@ -71,9 +72,9 @@ def photo(p):
     return b
 
 
-def thumb(b):
+def thumb(b, size=100):
     with Image.open(io.BytesIO(b)) as im:
-        im.thumbnail((100, 100))
+        im.thumbnail((size, size))
         out = io.BytesIO()
         ImageOps.exif_transpose(im).convert("RGB").save(out, "JPEG")
     return base64.b64encode(out.getvalue()).decode()
@@ -254,6 +255,12 @@ class Project:
             name=self.name,
             sim=bool(self.sim),
             crew=crew,
+            exported=[
+                n
+                for (n,) in self.q(
+                    "select n from employee join job on active=id where exported=1 and state='Siap cetak'"
+                )
+            ],
             saved=self.q("select saved from project").fetchone()[0],
             present=self.q("select count(*) from attendance").fetchone()[0],
             inbox=[h for (h,) in self.q("select h from inbox order by at desc")],
@@ -380,7 +387,7 @@ class Project:
                         need(
                             self.q("select h from revision where id=?", (k,)).fetchone()
                             == (h,),
-                            "Konfirmasi ulang lewat Studio",
+                            "Konfirmasi ulang lewat Foto",
                         )
                 validate(d)
                 need(not old or d == old, "Konflik master, sunting kru dahulu")
@@ -450,17 +457,22 @@ class Project:
                 ],
             )
 
-    def select(self, n, retake=False):
+    def select(self, n, retake=False, review=False):
         d, k = self.get(n)
         need(d and not self.active and (not k or retake), "Periksa pilihan kru")
+        self.thumbs = []
         self.active = d
         self.session = str(uuid.uuid4())
         self.candidates = []
         self.previewed = None
         with self.db:
             self.q("insert into session values(?,?,'aktif')", (self.session, n))
-            self.q("insert or ignore into attendance(n) values(?)", (n,))
-            self.q("insert into audit(event,n) values('mulai',?)", (n,))
+            if not review:
+                self.q("insert or ignore into attendance(n) values(?)", (n,))
+            self.q(
+                "insert into audit(event,n) values(?,?)",
+                ("tinjau" if review else "mulai", n),
+            )
         if k:
             h, c = self.q("select h,c from revision where id=?", (k,)).fetchone()
             try:
@@ -477,10 +489,23 @@ class Project:
         with self.db:
             self.q("insert or ignore into capture values(?,?)", (self.session, h))
         if h not in self.candidates:
+            self.thumbs.append(thumb(b))
             self.candidates.append(h)
         return self.preview(self.candidates.index(h), c)
 
+    def revision(self, key):
+        need(self.active, "Pilih kru")
+        row = self.q(
+            "select h,c from revision where n=? and id=?", (self.active[0], key)
+        ).fetchone()
+        need(row, "Revisi bukan milik kru aktif")
+        return self.candidate(self.original(row[0]), json.loads(row[1]))
+
     def preview(self, index, c):
+        need(
+            self.active and type(index) is int and 0 <= index < len(self.candidates),
+            "Pilih kandidat yang tersedia",
+        )
         self.previewed = None
         b = self.original(self.candidates[index])
         images = []
@@ -500,6 +525,15 @@ class Project:
             crop=c,
             count=len(self.candidates),
             images=images,
+            photo=thumb(b, 960),
+            thumbs=self.thumbs,
+            history=[
+                key
+                for (key,) in self.q(
+                    "select id from revision where n=? order by rowid",
+                    (self.active[0],),
+                )
+            ],
             ppi=ppi,
         )
 
@@ -515,6 +549,10 @@ class Project:
                     "insert into audit(event,n) values('batal',?)", (self.active[0],)
                 )
         with self.db:
+            self.q(
+                "insert or ignore into inbox(h) select h from capture where session=? and not exists(select 1 from asset where asset.h=capture.h)",
+                (self.session,),
+            )
             self.q(
                 "update session set state=? where id=?",
                 ("simpan" if token else "batal", self.session),
@@ -799,12 +837,24 @@ class Worker:
         p = self.p
         result = None
         if op == "info":
+            version = sdk_package.runtime_status(BRIDGE.parent / "runtime")
             return dict(
                 formats=FORMATS,
                 canon=BRIDGE.is_file(),
-                edsdk=has_runtime(),
+                edsdk=version == sdk_package.VERSION,
+                sdkVersion=version,
                 impact=IMPACT.exists(),
             )
+        if op in ("importSdk", "detect"):
+            need(
+                not self.camera and not (p and (p.active or p.watch)),
+                "Selesaikan sesi atau pemantauan dahulu.",
+            )
+            if op == "detect":
+                return detect(a.get("backend", "auto"))
+            need(BRIDGE.is_file(), "Bridge memerlukan paket Windows lengkap.")
+            sdk_package.install(a["file"], BRIDGE.parent / "runtime")
+            return self.call("info", {})
         if op == "checkCamera":
             need(
                 not self.camera and not (p and (p.active or p.watch)),
@@ -824,11 +874,10 @@ class Worker:
             write(Path(a["file"]), (HERE / "formats" / a["format"]).read_bytes())
             return
         if op in ("create", "open", "restore"):
-            self.stop()
-            if p:
-                p.close()
-                self.p = None
-            self.p = p = (
+            need(not p or not p.active, "Selesaikan sesi sebelum berpindah proyek")
+            if p and op == "open" and Path(a["folder"]).resolve() == p.root:
+                return dict(root=str(p.root), state=p.state())
+            new_project = (
                 restore(a["source"], a["folder"])
                 if op == "restore"
                 else Project(
@@ -837,7 +886,11 @@ class Worker:
                     a.get("sim", False),
                 )
             )
-            return dict(root=str(p.root), state=p.state())
+            self.stop()
+            if p:
+                p.close()
+            self.p = new_project
+            return dict(root=str(new_project.root), state=new_project.state())
         need(p, "Buka proyek dahulu")
         if op == "production":
             need(p.sim, "Gunakan proyek simulasi sebagai sumber daftar kru")
@@ -868,7 +921,9 @@ class Worker:
             self.p = real
             return dict(root=str(real.root), state=real.state())
         if op == "select":
-            result = p.select(a["n"], a["retake"])
+            result = p.select(a["n"], a["retake"], a.get("review") is True)
+        elif op == "revision":
+            result = p.revision(a["id"])
         elif op == "edit":
             need(not p.active, "Selesaikan sesi")
             d = a["d"]
@@ -899,18 +954,21 @@ class Worker:
         elif op == "scan":
             p.scan()
             return dict(
-                inbox=p.state()["inbox"], pending=len(p.pending), broken=len(p.broken)
+                inbox=[h for (h,) in p.q("select h from inbox order by at desc")],
+                pending=len(p.pending),
+                broken=len(p.broken),
             )
+        elif op == "adjust":
+            need(p.active and self.camera, "Sambungkan kamera dahulu")
+            return self.camera.adjust(a.get("action"), a.get("value"))
         elif op == "connect":
-            self.stop()
+            need(not self.camera and not p.watch, "Putuskan koneksi aktif dahulu.")
             p.monitor(None)
             need(p.active, "Pilih kru sebelum membuka kamera")
             self.camera = Camera(
                 p.sim, a.get("backend", "usb"), a.get("autofocus", True)
             )
-            result = self.camera.model
-            if 0 <= self.camera.battery <= 100:
-                result += f" • {self.camera.battery}%"
+            return dict(result=self.camera.model, settings=self.camera.settings())
         elif op == "stop":
             self.stop()
         elif op in ("capture", "frame"):

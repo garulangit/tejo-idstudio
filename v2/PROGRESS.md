@@ -23,3 +23,47 @@ Run 52476936619 Windows FAIL test_late_eos. Tes memakai path pendek RUNNER~1 sem
 WindowsPhotobooth 7b38cf2 memakai EVF persisten, transfer terpisah, dan proses EDSDK. Bridge baru dibangun juga pada Windows CI dengan pengikatan saat runtime, tanpa memasukkan DLL SDK. Tambahkan transport USB langsung PTP melalui WPD untuk R50 (VID 04a9, PID 330d). Referensi perilaku dan format wire Canon diperiksa di libgphoto2 303aa8e, camlibs/ptp2. Implementasi mandiri. Uji C++ Linux dengan transport sintetis PASS. Kamera USB fisik, SDK resmi dan validasi perangkat masih BLOCKED.
 
 67785d4 berhasil dikompilasi di Windows. Tambahkan Uji Live View, pilihan USB atau EDSDK, jalur salin master proyek latihan tanpa foto atau presensi ke proyek kamera, serta panduan R50. PASS 22 tes Linux, lint, build UI, Chromium dan tes PTP sintetis. Uji kontrak DLL di Windows hanya menggunakan direktori sementara setelah paket diekstrak. Lihat anotasi workflow dan PR 2 untuk hasil tiap build. Belum ada pengujian R50 atau SDK resmi.
+
+## 2.1 fase 1 · Audit alur operator dan rekam kondisi awal · dari 18775a7
+
+Basis origin/main sama dengan tag 992a6c1 untuk v2. Kit termasuk seluruh SHA, lint, ngc/bundle, 22 unittest dan PTP C++ sintetis lulus. Chromium 4 viewport, 24 tangkapan sintetis. Playwright 1.66.1 dari frontend dipakai saat baseline. Lanjutkan identitas, alur, dan validasi Windows.
+
+## 2.1 fase 2 · Identitas Tejo, proyek terakhir dan metadata portable · dari bbb4cb8
+
+Pilih simbol lengkung dan lensa setelah inspeksi tiga sketsa. Tujuh ukuran ICO diverifikasi. Uji prioritas last.json dan sintaks main lulus. Periksa metadata dan smoke terkemas di CI, lalu lanjutkan integrasi UI.
+
+## 2.1 fase 3 · Tinjau revisi tanpa presensi dan pulihkan kandidat · dari aeda116
+
+Tiga regresi awal direproduksi lalu 25 tes lulus. Ruff lulus. Reimport 120, 255, 600, 600 dan campuran 400 simulator + 150 merge + 50 manual lulus. Render penuh berjalan. Lanjutkan UI dan uji lintas lapisan.
+
+## 2.1 fase 4 · Lima tahap kerja, kamera, tinjauan dan produksi · dari a64fcba
+
+Build, lint, 25 unittest, 7 integrasi (bagian dari 25) dan uji preferensi lulus. Perbaiki pemuatan ulang dua proof setelah rotasi satu desain. Playwright 1093×614 lulus termasuk pemulihan. Build perantara aeda116 lulus di Windows dan Linux. Perlu verifikasi semua viewport serta unduh ulang ZIP di CI.
+
+## 2.1 fase 5 · Lindungi perpindahan proyek dan uji identitas ganda · dari d6d1759
+
+Windows 2022 pada d6d1759 lulus build, ikon, bridge sintetis, unduh ulang, SHA dan smoke. Linux di Actions gagal di langkah gabungan, log unduhan terhalang. Pisahkan langkah dan laporkan galat Playwright. Tambah proyek kedua, fokus validasi dan perlindungan transfer. Regresi 1093×614 lulus setelah menunggu baris untuk setiap NIK tersimpan, termasuk dua nama sama, tinjauan, rotasi, manual, pemulihan, salin master dan utilitas. Ulangi Actions dan verifikasi gambar final.
+
+## 2.1 fase 6 · Batasi presensi, periksa ekspor parsial dan rekam layar akhir · dari 5164f43
+
+Pada 5164f43, Enter dari pencarian Data Kru memanggil select. Reproduksi gagal lalu lulus setelah membatasi pemilihan ke Foto dan Tinjau. Cek subset, pembatalan, pergantian revisi, kontras kontrol dan tampilan pendek. PASS lint, kit, build, 25 unittest, preferensi serta Playwright empat viewport, tambahan 980×500 untuk Simpan dan Kontrol. Panduan operator dan 24 layar sesudah. Windows Actions lulus pada 5164f43. Naikkan versi aksi download untuk Node 24. Lanjutkan laporan dan verifikasi PR.
+
+## 2.1 fase 7 · Laporan QA, bukti perbandingan dan penerimaan lapangan · dari fbf25f9
+
+fbf25f9 diuji di Chromium, 48 gambar sintetis dan 600 pasang render simulasi lokal lulus. Laporan mencatat waktu tugas, kontras, pengujian subset, batas DPI, simulator dan produksi. Build Windows antara 5164f43 lulus uji unduh ulang. Hash dan bukti build per PR dicatat di Actions serta deskripsi PR untuk menghindari perubahan hash setelah packaging. R50, SDK resmi dan cetak fisik masih perlu uji lapangan. Jangan merge tanpa persetujuan.
+
+## 2.1 fase 8 · Verifikasi SDK Canon lokal dan kendali kamera · dari 086a2cc
+
+Audit 247 entri SDK 13.20.10. Kedua DLL x64 tanpa Authenticode. Pengguna mengonfirmasi sumber portal Canon. SHA256 disematkan di bridge dan diverifikasi saat impor lokal. SDK tidak masuk Git. Tes impor ZIP asli lokal lulus. Lint dan 29 tes Python lulus. Uji ABI sintetis, BUSY, AF dan ISO menunggu Windows. Kemampuan perangkat fisik belum diuji. Lanjutkan UI, pengujian dan dokumentasi.
+
+## 2.1 fase 8a · Isolasi definisi kompilasi DLL pengujian · dari 0373b0f
+
+Pada 0373b0f bridge dan test_bridge terkompilasi. DLL uji gagal karena definisi sintetis tidak diteruskan ke target test_runtime. Isolasi target pengujian dengan TJ_SYNTHETIC_ONLY. Periksa ulang Windows di Actions.
+
+## 2.1 fase 9 · Kamera Live, dua tema dan alur tanpa klik · dari 733bf3b
+
+Build Windows 733bf3b lulus termasuk uji ABI sintetis dan penolakan DLL asing. Tema gelap bawaan dan terang tersimpan. Nama Kamera Live, sambungan otomatis, pemulihan pada jalur yang sama, panel ISO dan AF, pratinjau yang bisa diperbesar. Chromium 4 resolusi × 3 skala × 2 tema lulus lokal. Uji transport sintetis ulang lulus setelah menambahkan label ISO. Lanjutkan uji paket Windows dan laporan.
+
+## 2.1 fase 10 · Buktikan skala Windows dan dokumentasikan impor SDK serta dua tema · dari d216beb
+
+Pada d216beb Windows lulus EXE, tema, skala Electron 1/1,25/1,5, SHA256 dan ekstraksi ulang. Audit 26 simbol terhadap ekspor x64 dan pemeriksaan layout header lulus. Kit, lint, 29 tes, 7 integrasi dan 12 konfigurasi Chromium lulus. Dokumentasikan batas izin Canon, 26 tangkapan contoh dan laporan kompatibilitas. Paket standar tidak membawa SDK. Pemuatan runtime resmi, perangkat kamera dan cetak fisik NOT RUN. Build ulang dan checksum dicatat pada PR #3.

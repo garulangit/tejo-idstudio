@@ -76,7 +76,20 @@ struct Bridge {
                 require(q.GetNamedString(L"deviceId") == L"0", "NO_DEVICE");
                 camera.connect();
                 opened = true;
-                extra = ",\"battery\":" + std::to_string(camera.battery);
+                extra = ",\"battery\":" + std::to_string(camera.battery) +
+                        ",\"iso\":" + std::to_string(camera.iso) + ",\"isoChoices\":[";
+                for (auto choice: camera.isoChoices) {
+                    if (extra.back() != '[') extra += ",";
+                    extra += std::to_string(choice);
+                }
+                extra += "]";
+            } else if (op == "focus" && !stream.empty() && hasFrame && capture.empty()) {
+                camera.focus();
+            } else if (op == "iso" && !stream.empty() && capture.empty()) {
+                double value = q.GetNamedNumber(L"value");
+                require(value >= 0 && value <= 65535 && value == static_cast<int>(value), "UNSUPPORTED");
+                camera.setIso(static_cast<int>(value));
+                extra = ",\"iso\":" + std::to_string(camera.iso);
             } else if (op == "live.start" && opened && stream.empty()) {
                 camera.start();
                 stream = req;
@@ -193,6 +206,7 @@ int wmain(int argc, wchar_t **argv) {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     try {
         winrt::init_apartment(winrt::apartment_type::single_threaded);
+        struct Apartment { ~Apartment() { winrt::uninit_apartment(); } } apartment;
         bool usb = wcscmp(argv[1], L"--usb") == 0;
         auto camera = usb ? makeUsb() : makeSdk();
         Bridge{*camera, fs::path(argv[2]), usb ? "usb" : "canon"}.run();

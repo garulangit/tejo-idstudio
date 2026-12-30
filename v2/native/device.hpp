@@ -27,6 +27,10 @@ struct Device {
     virtual Bytes frame() = 0;
     // Kosong berarti belum ada transfer. Jangan pernah memakai frame EVF untuk hasil foto.
     virtual Bytes poll(bool armed) = 0;
+    virtual void focus() { throw std::runtime_error("UNSUPPORTED"); }
+    virtual void setIso(int) { throw std::runtime_error("UNSUPPORTED"); }
+    std::vector<int> isoChoices;
+    int iso = -1;
     int battery = -1;
     bool raw = false;
 };

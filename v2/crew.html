@@ -1,0 +1,198 @@
+@if (u.s; as s) {
+  @let data = u.tab === "Data Kru";
+  @let production = u.tab === "Produksi";
+  @let review = u.tab === "Tinjau";
+  @let matches = u.matches;
+  <div class="toolbar">
+    <label class="search"
+      ><tj-icon name="search" /><input
+        type="search"
+        aria-label="Cari nama atau NIK"
+        id="search"
+        placeholder="Cari nama atau NIK…"
+        autocomplete="off"
+        spellcheck="false"
+        [(ngModel)]="u.query"
+        (ngModelChange)="u.sheet = 0"
+    /></label>
+    <select
+      aria-label="Filter status"
+      [(ngModel)]="u.filter"
+      (ngModelChange)="u.sheet = 0"
+    >
+      <option value="">Semua status</option>
+      @if (!review) {
+        <option>Menunggu foto</option>
+      }
+      <option value="disetujui">Disetujui</option>
+      <option value="masalah">Perlu cek</option>
+      <option>Antre render</option>
+      <option>Siap cetak</option>
+      <option>Sudah diekspor</option>
+      @if (s.sim) {
+        <option>Simulasi</option>
+      }
+    </select>
+    <span class="grow"></span>
+    <span>{{ matches.length }} kru · {{ s.present }} hadir</span>
+    @if (!production && !review && !data) {
+      <button
+        (click)="u.go('Data Kru'); u.startEdit()"
+        [disabled]="u.watch || u.busy"
+      >
+        <tj-icon name="plus" />Tambah kru
+      </button>
+    }
+  </div>
+  <div class="tablePane">
+    <table>
+      <thead>
+        <tr>
+          @if (production && u.scope === "selected") {
+            <th>Pilih</th>
+          }
+          <th>NIK</th>
+          <th>Nama</th>
+          <th>Jabatan</th>
+          <th>Operator</th>
+          <th>Divisi</th>
+          <th>Status</th>
+          @if (data) {
+            <th>Data</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (
+          c of matches.slice(u.sheet * 30, u.sheet * 30 + 30);
+          track c[0][0]
+        ) {
+          @let d = c[0];
+          <tr>
+            @if (production && u.scope === "selected") {
+              <td>
+                <input
+                  type="checkbox"
+                  [attr.aria-label]="'Pilih ' + d[0]"
+                  [checked]="u.selection.includes(d[0])"
+                  [disabled]="c[1] !== 'Siap cetak' || u.exporting"
+                  (change)="toggle(d[0])"
+                />
+              </td>
+            }
+            <td>
+              @if (production || data) {
+                <b>{{ d[0] }}</b>
+              } @else {
+                <button
+                  class="link"
+                  [attr.aria-label]="
+                    (review ? 'Tinjau ' : 'Pilih ') + d[0] + ' ' + d[1]
+                  "
+                  [disabled]="u.identityLocked"
+                  (click)="u.choose(c, review)"
+                >
+                  {{ d[0] }}<tj-icon name="next" />
+                </button>
+              }
+            </td>
+            <td>{{ d[1] }}</td>
+            <td>{{ d[2] }}</td>
+            <td>{{ d[3] }}</td>
+            <td>{{ d[4] || "—" }}</td>
+            <td>
+              <span
+                class="state"
+                [class.done]="c[2]"
+                [class.warning]="u.problem(c)"
+              >
+                @if (u.problem(c)) {
+                  <tj-icon name="warn" />
+                } @else if (c[2]) {
+                  <tj-icon name="ok" />
+                }
+                {{ u.status(c) }}</span
+              >
+            </td>
+            @if (data) {
+              <td>
+                <button
+                  class="link"
+                  [attr.aria-label]="'Sunting ' + d[0]"
+                  (click)="u.startEdit(c)"
+                >
+                  Sunting
+                </button>
+              </td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+    @if (!matches.length) {
+      <div class="empty">
+        @if (u.filter || u.query) {
+          <p>Tidak ada hasil. Periksa ejaan atau ubah filter.</p>
+          <button (click)="u.filter = u.query = ''; u.sheet = 0">
+            Hapus filter
+          </button>
+        } @else if (review) {
+          <p>
+            Belum ada foto yang disetujui. Periksa kandidat baru langsung di
+            Foto.
+          </p>
+          <button (click)="u.go('Foto')">Buka Foto</button>
+        } @else {
+          <p>
+            {{
+              data
+                ? "Impor master XLSX atau CSV, atau tambahkan satu kru."
+                : "Isi master sebelum memilih kru untuk foto satuan."
+            }}
+          </p>
+          @if (!data) {
+            <button (click)="u.go('Data Kru')">Buka Data Kru</button>
+          }
+          <button (click)="u.go('Foto'); u.change('Photo Merge')">
+            Buka Photo Merge
+          </button>
+        }
+      </div>
+    }
+  </div>
+  <div class="pager">
+    @if (review && s.inbox.length) {
+      <span
+        >Pilih NIK di atas untuk memeriksa foto tanpa mencatat presensi.</span
+      >
+    } @else if (data && s.crew.length) {
+      <button class="link" (click)="u.go('Foto')">
+        Lanjut ke Foto<tj-icon name="next" />
+      </button>
+    } @else if (!production && !data) {
+      <span>{{
+        review
+          ? "Tinjauan tidak mencatat presensi."
+          : "Pilih NIK untuk mencatat presensi dan memulai sesi."
+      }}</span>
+    }
+    <span class="grow"></span>
+    @if (matches.length > 30 || u.sheet) {
+      <button
+        aria-label="Halaman sebelumnya"
+        [disabled]="!u.sheet"
+        (click)="u.sheet = u.sheet - 1"
+      >
+        <tj-icon name="back" />
+      </button>
+      Halaman {{ u.sheet + 1 }} / {{ u.pages(matches.length) }}
+      <button
+        aria-label="Halaman berikutnya"
+        [disabled]="(u.sheet + 1) * 30 >= matches.length"
+        (click)="u.sheet = u.sheet + 1"
+      >
+        <tj-icon name="next" />
+      </button>
+    }
+  </div>
+}

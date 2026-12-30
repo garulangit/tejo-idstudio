@@ -1,6 +1,6 @@
 {
   "name": "tj-id-studio",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "main": "main.cjs",
   "private": true,
   "scripts": {
@@ -8,15 +8,16 @@
     "start": "npm run build && electron .",
     "typecheck": "ngc --noEmit",
     "test": "python -m unittest discover",
-    "lint": "ruff check studio.py camera.py test_studio.py test_safety.py test_camera_real.py check_bridge.py mixed.py soak.py",
+    "lint": "ruff check sdk_package.py test_sdk.py studio.py camera.py test_studio.py test_safety.py test_camera_real.py check_bridge.py mixed.py soak.py test_review.py render_soak.py",
     "integration": "python -m unittest test_studio",
     "soak": "python soak.py",
+    "test:ui": "node tools/ui/run.cjs",
     "e2e": "npm run build && electron . --smoke",
     "package:win": "npm run build && electron-builder --win dir --x64 --publish never",
     "setup": "python -m pip install -r requirements.lock"
   },
   "build": {
-    "productName": "TJ ID Studio",
+    "productName": "Tejo Card Studio",
     "appId": "id.tj.studio",
     "directories": {
       "output": "release"
@@ -26,8 +27,14 @@
       "preload.cjs",
       "index.html",
       "style.css",
+      "theme.js",
       "dist/ui.js",
-      "ops.json"
+      "ops.json",
+      "recent.cjs",
+      "brand/tejo-light.svg",
+      "brand/koridor.svg",
+      "brand/tejo-dark.svg",
+      "brand/tejo.ico"
     ],
     "extraResources": [
       {
@@ -40,7 +47,7 @@
       }
     ],
     "win": {
-      "signAndEditExecutable": false
+      "icon": "brand/tejo.ico"
     },
     "npmRebuild": false
   },
@@ -54,11 +61,12 @@
     "electron": "39.2.7",
     "electron-builder": "26.0.12",
     "esbuild": "0.25.12",
+    "playwright": "1.66.1",
     "prettier": "3.10.3",
     "rxjs": "7.8.2",
     "typescript": "5.9.3",
     "zone.js": "0.15.1"
   },
   "description": "Studio kartu identitas lokal PT AMI",
-  "author": "TJ ID Studio"
+  "author": "Tejo Card Studio"
 }
