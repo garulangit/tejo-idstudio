@@ -93,3 +93,7 @@ Lokal 1366 × 768, transport pembanding 9,11 → 30,50 fps. Simulator melalui wo
 [Run awal](https://github.com/garulangit/tejo-idstudio/actions/runs/52849159664) mencatat EVF sintetis Windows 20,83 fps. JPEG pratinjau 1600 × 1200 turun dari 125.698 ke 35.447 byte pada 960 × 720. JPEG jepret sintetis 2400 × 3200 identik. Build, smoke dan unggahan lulus. Langkah unduh pada detik yang sama gagal menemukan nama artifact, sedangkan API mencatat ID 18281486575. Ambil dengan ID dari langkah unggah setelah jeda publikasi. Pertahankan pemeriksaan SHA-256, ekstraksi dan eksekusi ulang EXE.
 
 Untuk memperbesar margin terhadap 20 fps, gunakan timer lokal Windows resolusi tinggi saat menunggu 5 ms di antara pemeriksaan EVF. Tetap gunakan Sleep(5) saat transfer dan jika timer tidak tersedia. Tidak mengubah resolusi sistem. Lulus lokal 42 tes Python, termasuk 38 lama, PTP dan Node. Pengujian UI 100/125/150% serta perbandingan blok jepret dan transfer terhadap main lulus. Ulangi verifikasi di Windows.
+
+### 2.3 · Bukti untuk audit
+
+[Pengukuran dan tangkapan layar](docs/2.3/LIVEVIEW.md) memisahkan kecepatan penerimaan frame, pemuatan gambar di UI dan uji fisik yang masih NOT RUN. Perbarui panduan operator dan laporan QA dalam ZIP evaluasi. Periksa anotasi Actions pada SHA terakhir untuk angka bridge Windows serta checksum paket yang telah diunduh ulang. Keputusan logo dan signing tetap di tangan Bos.
