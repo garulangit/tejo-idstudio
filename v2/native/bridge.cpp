@@ -4,9 +4,11 @@
 #include <wincrypt.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Data.Json.h>
+#include "preview.hpp"
 #include <filesystem>
 #include <iostream>
 #include <regex>
+#include <utility>
 
 using namespace tj;
 using std::string;
@@ -47,6 +49,7 @@ struct Bridge {
     bool probed = false, opened = false, hasFrame = false;
     Clock::time_point next{}, deadline{}, lastFrame{};
     unsigned long long sequence = 0;
+    Preview preview;
     string ids() const { return "\"sessionId\":\"" + session + "\",\"captureId\":\"" + capture + "\""; }
     void fail(const string &reason) {
         if (!capture.empty()) {
@@ -134,7 +137,7 @@ struct Bridge {
     void tick() {
         if (!opened || Clock::now() < next)
             return;
-        next = Clock::now() + (capture.empty() ? 95ms : 35ms);
+        next = Clock::now() + (capture.empty() ? 33ms : 35ms);
         const bool armed = !capture.empty();
         auto photo = camera.poll(armed);
         if (armed) {
@@ -153,6 +156,7 @@ struct Bridge {
             if (bytes.empty())
                 return;
             require(jpeg(bytes) && bytes.size() <= MaxFrame, "INVALID_JPEG");
+            bytes = preview.fit(std::move(bytes));
             lastFrame = Clock::now();
             hasFrame = true;
             emit("\"type\":\"frame\",\"streamId\":\"" + stream + "\",\"seq\":" +

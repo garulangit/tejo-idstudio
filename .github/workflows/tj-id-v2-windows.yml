@@ -1,4 +1,4 @@
-name: Tejo Card Studio 2.2
+name: Tejo Card Studio 2.3
 on:
   workflow_dispatch:
   push:
@@ -78,9 +78,9 @@ jobs:
       - if: runner.os == 'Windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: TJ-ID-Studio-v2.2-win-x64-portable
+          name: TJ-ID-Studio-v2.3-win-x64-portable
           path: |
-            v2/release/TJ-ID-Studio-v2.2-win-x64-portable.zip
+            v2/release/TJ-ID-Studio-v2.3-win-x64-portable.zip
             v2/release/icon.png
             v2/release/*.txt
           if-no-files-found: error
@@ -89,18 +89,18 @@ jobs:
         name: Unduh kembali paket dari Actions
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: TJ-ID-Studio-v2.2-win-x64-portable
+          name: TJ-ID-Studio-v2.3-win-x64-portable
           path: v2/build/unduh
       - if: runner.os == 'Windows'
         name: Verifikasi unduhan dan EXE hasil ekstraksi
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $zip = 'build/unduh/TJ-ID-Studio-v2.2-win-x64-portable.zip'
+          $zip = 'build/unduh/TJ-ID-Studio-v2.3-win-x64-portable.zip'
           $actual = (Get-FileHash $zip -Algorithm SHA256).Hash
-          if ($actual -ne (Get-FileHash 'release/TJ-ID-Studio-v2.2-win-x64-portable.zip').Hash) {throw 'SHA unduhan berbeda'}
+          if ($actual -ne (Get-FileHash 'release/TJ-ID-Studio-v2.3-win-x64-portable.zip').Hash) {throw 'SHA unduhan berbeda'}
           if ((Get-Content 'build/unduh/SHA256SUMS.txt') -ne "$actual  $(Split-Path $zip -Leaf)") {throw 'Checksum salah'}
-          $target = Join-Path $env:RUNNER_TEMP 'Tejo 2.2 hasil unduhan'
+          $target = Join-Path $env:RUNNER_TEMP 'Tejo 2.3 hasil unduhan'
           Expand-Archive $zip $target
           $app = Start-Process "$target/Tejo Card Studio.exe" -ArgumentList '--smoke' -PassThru
           if (!$app.WaitForExit(120000)) { $app.Kill(); throw 'Timeout smoke unduhan' }

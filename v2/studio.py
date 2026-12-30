@@ -871,13 +871,19 @@ class Worker:
                 not self.camera and not (p and (p.active or p.watch)),
                 "Selesaikan sesi dan hentikan pantauan folder dahulu.",
             )
-            # Diagnostik selalu memakai perangkat fisik, tanpa sesi kru.
+            # Uji Live View tetap fisik. Simulator hanya atas permintaan di latihan.
+            sim = a.get("simulator") is True
+            need(not sim or (p and p.sim), "Uji simulator hanya untuk proyek latihan.")
             with contextlib.closing(
-                Camera(False, a.get("backend", "usb"))
+                Camera(sim, a.get("backend", "usb"))
             ) as diagnostic:
+                fps = diagnostic.measure_fps()
+                frame = diagnostic.latest()
                 return dict(
                     model=diagnostic.model,
-                    frame=diagnostic.latest(),
+                    frame=frame,
+                    fps=fps,
+                    frameBytes=len(frame) * 3 // 4 - frame.count("="),
                     battery=diagnostic.battery,
                 )
         if op == "format":

@@ -644,6 +644,18 @@ tr:focus-within {
   padding: 10px 14px;
   flex-wrap: wrap;
 }
+.device output {
+  display: flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  margin-inline-start: auto;
+}
+.device output strong {
+  color: var(--safe);
+}
+.device output span {
+  display: block;
+}
 .device span {
   font-size: 14px;
   color: var(--detail);

@@ -81,3 +81,9 @@ Setelah tes lokal, penambahan panduan ekspor ke docs/04-Produksi.md mengubah sal
 ### 2.2 · Fokus setelah Produksi dari ecee199
 
 [PR Linux dan Windows](https://github.com/garulangit/tejo-idstudio/actions/runs/52798297415) lulus, termasuk ekspor satu NIK dengan Impact di Windows. Dalam [pengulangan terpisah](https://github.com/garulangit/tejo-idstudio/actions/runs/52798289351), Playwright terhenti di Tinjau. Reproduksi lokal setelah berpindah dari Produksi memperlihatkan fokus pencarian berpindah terlambat ke judul. Kini Tinjau mengarahkan fokus ke pencarian. Tes memeriksa fokus lalu mengetik NIK dengan keyboard. Reproduksi dan seluruh alur 1093 × 614 termasuk kedua dialog ekspor kembali lulus. Gabungkan baris galat Playwright pada anotasi CI agar jejak kegagalan terbaca. Tidak mengubah jalur kamera.
+
+## 2.3 · Live View · dari main 30d4b36c48dab7645198f52d2fcf18da3a323400
+
+Branch v2.3-liveview. Turunkan interval EVF dan pembacaan UI ke 33 ms. Kecilkan hanya EVF di atas lebar 960 px dengan WIC Windows dan JPEG kualitas 70 sebelum base64. Validasi Pillow pada frame pertama dan tiap 30 frame berikutnya. Panel uji menghitung event baru selama dua detik, menampilkan ukuran JPEG dan menutup koneksi. Uji simulator terbatas pada proyek latihan. Tidak menambah paket atau mengubah jalur jepret, transfer JPEG dan render.
+
+Lokal 1366 × 768, transport pembanding 9,11 → 30,50 fps. Simulator melalui worker sampai elemen gambar 27,79 fps. Kit 40/40, lint, build Angular, preferensi proyek dan PTP sintetis lulus. Regresi lengkap serta uji WIC dan EXE di Windows dalam verifikasi. R50 fisik pada resolusi semula NOT RUN. Menunggu audit Muse, uji Bos, ACC dan merge oleh pemilik sebelum cabang 2.4.

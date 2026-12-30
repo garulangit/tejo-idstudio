@@ -1,6 +1,7 @@
 """Exercise the extracted Windows bridge in an isolated test directory."""
 
 import base64
+import io
 import json
 import shutil
 import subprocess
@@ -9,6 +10,8 @@ import tempfile
 import time
 from contextlib import closing
 from pathlib import Path
+
+from PIL import Image
 
 import camera
 
@@ -65,6 +68,26 @@ def check(root):
         cam.autofocus = False
         assert cam.capture(session) == photo.read_bytes()
     assert (root / "restored.txt").read_text() == "OK"
+    # Hanya EVF di atas 960 px harus dikompresi sebelum melintasi pipe.
+    with Image.open(preview) as pattern:
+        pattern.resize((1600, 1200)).save(root / "large.jpg", quality=95)
+    (root / "large.jpg").replace(preview)
+    with Image.open(photo) as original:
+        original.resize((2400, 3200)).save(root / "full.jpg", quality=95)
+    (root / "full.jpg").replace(photo)
+    with closing(camera.Camera(False, "edsdk")) as cam:
+        fps = cam.measure_fps()
+        small = base64.b64decode(cam.latest(), validate=True)
+        with Image.open(io.BytesIO(small), formats=["JPEG"]) as result:
+            result.load()
+            assert result.size == (960, 720)
+        assert len(small) < preview.stat().st_size
+        assert cam.capture(camera.uuid4()) == photo.read_bytes()
+        print(
+            f"::notice::EVF Windows sintetis {fps:.2f} fps, 1600x1200 "
+            f"{preview.stat().st_size} B → 960x720 {len(small)} B, JPEG jepret 2400x3200 identik"
+        )
+        assert fps >= 20, fps
     print(
         "::notice::PASS bridge.exe reject invalid DLL, synthetic ABI, busy, ISO, AF, EVF, JPEG, retake, restore"
     )
