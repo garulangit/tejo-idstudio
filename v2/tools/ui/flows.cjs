@@ -130,7 +130,8 @@ module.exports = async ({
   assert(await button("Buat ZIP percetakan").isDisabled());
   if (width === 1093) {
     await click("Tinjau");
-    await search.fill("000001");
+    await page.locator("#search:focus").waitFor();
+    await page.keyboard.type("000001");
     await key("Enter");
     await proof();
     await click("Kontrol");

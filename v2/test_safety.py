@@ -14,6 +14,7 @@ from unittest.mock import patch
 from openpyxl import Workbook
 
 from camera import Camera
+from print_package import OUTPUTS
 from studio import FORMATS, HERE, Project, Worker, restore
 from test_studio import D, P
 
@@ -154,16 +155,16 @@ os._exit(17)"""
         self.assertFalse(list(self.root.glob("*.zip")))
         self.assertEqual(p.state()["exported"], [])
         signal.unlink()
-        name = p.export(self.root, "changed", [], False, self.root, 1)
+        name = p.export(self.root, "changed", [], False, self.root, 1, outputs=OUTPUTS)
         self.assertEqual(p.export_plan("changed", []), ([], 1))
         with zipfile.ZipFile(self.root / name) as z:
             self.assertEqual(len(z.namelist()), 13)
             self.assertEqual(
-                z.read("belakang/master.pdf"),
+                z.read("belakang-pdf/master-belakang.pdf"),
                 R.source(R.M["templates"]["back"]).read_bytes(),
             )
             with R.pdf.open(
-                stream=z.read("gabungan/duplex.pdf"), filetype="pdf"
+                stream=z.read("dupleks/dupleks.pdf"), filetype="pdf"
             ) as doc:
                 self.assertEqual(len(doc), 2)
 
@@ -175,11 +176,15 @@ os._exit(17)"""
             p.export(self.root, "selected", [D[0]], False, expected=1)
         with self.assertRaisesRegex(ValueError, "berubah"):
             p.export(self.root, "selected", [D[0]], True, expected=2)
-        part = p.export(self.root, "selected", [D[0]], True, expected=1)
+        part = p.export(
+            self.root, "selected", [D[0]], True, expected=1, outputs=OUTPUTS
+        )
         with zipfile.ZipFile(self.root / part) as z:
             self.assertIsNone(z.testzip())
-            self.assertIn("front/000001.pdf", z.namelist())
-            self.assertIn("board/000001.pdf", z.namelist())
+            self.assertIn("idcard-pdf/idcard-Simulasi-000001-Pramudi.pdf", z.namelist())
+            self.assertIn(
+                "idboard-pdf/idboard-Simulasi-000001-Pramudi.pdf", z.namelist()
+            )
             self.assertFalse(any("000002" in f for f in z.namelist()))
         p.approve([D[0], "Nama baru", *D[2:]], replace=True)
         self.assertEqual(p.state()["exported"], [])

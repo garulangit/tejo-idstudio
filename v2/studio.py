@@ -14,13 +14,13 @@ import sys
 import tempfile
 import time
 import uuid
-import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
 from openpyxl import load_workbook
 from PIL import Image, ImageOps
 
+import print_package as package
 import sdk_package
 from camera import BRIDGE, Camera, detect, simulator
 from renderer import render as R
@@ -700,6 +700,12 @@ class Project:
 
     def export_plan(self, mode, selection):
         need(not self.sim, "Ekspor simulasi dilarang")
+        need(
+            mode in ("all", "changed", "selected")
+            and isinstance(selection, list)
+            and all(isinstance(n, str) for n in selection),
+            "Cakupan ekspor tidak valid",
+        )
         records = list(
             self.q(
                 "select n,active,proof,exported,state from employee left join job on active=id order by n"
@@ -718,11 +724,56 @@ class Project:
         ]
         return chosen, len(records)
 
-    def export(self, folder, mode, selection, partial, control=None, expected=None):
+    def package_plan(self, mode, selection):
         chosen, total = self.export_plan(mode, selection)
+        rows = []
+        for nik, k in chosen:
+            record = self.q(
+                "select r.d,j.proof from revision r join job j on j.id=r.id where r.id=? and r.n=?",
+                (k, nik),
+            ).fetchone()
+            need(record, "Identitas revisi berbeda")
+            d, proof = map(json.loads, record)
+            need(d[0] == nik, "NIK revisi berbeda")
+            validate(d)
+            rows.append(
+                package.Entry(
+                    nik,
+                    d[1],
+                    d[2],
+                    (self.out(k, "front"), self.out(k, "board")),
+                    tuple(proof),
+                )
+            )
+        snapshot = digest(json.dumps([total, chosen, [r.proof for r in rows]]).encode())
+        return (
+            chosen,
+            rows,
+            dict(
+                count=len(chosen),
+                total=total,
+                snapshot=snapshot,
+                estimates=package.estimates(rows),
+            ),
+        )
+
+    def export(
+        self,
+        folder,
+        mode,
+        selection,
+        partial,
+        control=None,
+        expected=None,
+        outputs=package.DEFAULT_OUTPUTS,
+        snapshot=None,
+    ):
+        selected = package.checked(outputs)
+        chosen, rows, plan = self.package_plan(mode, selection)
         need(
-            expected is None or expected == len(chosen),
-            "Hasil berubah. Periksa jumlah kembali.",
+            (expected is None or expected == len(chosen))
+            and (snapshot is None or snapshot == plan["snapshot"]),
+            "Hasil berubah. Periksa jumlah dan pilihan kembali.",
         )
 
         def progress(count):
@@ -731,77 +782,37 @@ class Project:
                 write(control / "progress", str(count).encode())
 
         need(
-            chosen and (len(chosen) == total or partial),
+            chosen and (len(chosen) == plan["total"] or partial is True),
             "Tidak ada hasil siap atau konfirmasi paket parsial diperlukan",
         )
         root = Path(folder)
+        sizes = plan["estimates"]
+        estimate = sum(sizes[k] for k in selected)
+        # PDF gabungan memakai ruang sementara di volume yang sama.
+        scratch = sum(sizes[k] for k in package.COLLECTIONS if k in selected)
         need(
-            shutil.disk_usage(root).free > len(chosen) * 10000000,
-            "Ruang disk tidak cukup",
+            shutil.disk_usage(root).free > (estimate + scratch) * 1.2 + 1_000_000,
+            "Ruang disk tidak cukup. Kurangi isi ZIP atau pilih drive lain.",
         )
-        dest = root / ("Cetak-" + uid()[:8] + ".zip")
-        with (
-            tempfile.TemporaryDirectory(dir=root) as folder,
-            contextlib.ExitStack() as stack,
-        ):
-            tmp = Path(folder) / "vendor.part"
-            combined = {
-                t: stack.enter_context(R.pdf.open())
-                for t in ("front", "board", "duplex")
-            }
-            back = R.source(R.M["templates"]["back"]).read_bytes()
-            with zipfile.ZipFile(tmp, "x", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
-
-                def add(label, b):
-                    z.writestr(label + ".pdf", b)
-                    doc = R.pdf.open(stream=b, filetype="pdf")
-                    pix = doc[0].get_pixmap(dpi=300)
-                    z.writestr(label + ".jpg", pix.tobytes("jpg", jpg_quality=97))
-                    z.writestr(label + ".png", pix.tobytes("png"))
-                    return doc
-
-                with add("belakang/master", back) as master:
-                    for index, (n, k) in enumerate(chosen):
-                        progress(index)
-                        validate(
-                            json.loads(
-                                self.q(
-                                    "select d from revision where id=?", (k,)
-                                ).fetchone()[0]
-                            )
-                        )
-                        need(re.fullmatch("[A-Za-z0-9_-]+", n), "NIK tidak aman")
-                        for t in ("front", "board"):
-                            with add(t + "/" + n, self.out(k, t).read_bytes()) as doc:
-                                combined[t].insert_pdf(doc)
-                                if t == "front":
-                                    combined["duplex"].insert_pdf(doc)
-                                    combined["duplex"].insert_pdf(master)
-                for t, doc in combined.items():
-                    need(
-                        len(doc) == len(chosen) * (2 if t == "duplex" else 1),
-                        "Jumlah halaman salah",
-                    )
-                    f = Path(folder) / (t + ".pdf")
-                    doc.save(f, garbage=3, deflate=True)
-                    z.write(f, "gabungan/" + f.name)
-                z.writestr(
-                    "Cetak.txt",
-                    f"{len(chosen)} kru. Cetak 100%, depan 84,355 × 129,872 mm, Board 190,906 × 129,881 mm. Uji arah belakang dan QR dahulu.",
-                )
-            with zipfile.ZipFile(tmp) as z:
-                need(
-                    z.testzip() is None and len(z.namelist()) == 6 * len(chosen) + 7,
-                    "ZIP rusak",
-                )
-            progress(len(chosen))
-            write(dest.with_suffix(".json"), json.dumps(chosen).encode())
-            os.replace(tmp, dest)
+        dest = root / ("Cetak-" + uid() + ".zip")
+        manifest = dest.with_suffix(".json")
+        with tempfile.TemporaryDirectory(dir=root) as work:
+            tmp = Path(work) / "vendor.part"
+            progress(0)
+            package.build_archive(tmp, rows, selected, progress)
+            write(manifest, json.dumps(chosen).encode())
+            try:
+                os.replace(tmp, dest)
+            except OSError:
+                manifest.unlink(missing_ok=True)
+                raise
+        # Menyalin master statis saja tidak mengekspor revisi milik kru.
+        if any(not k.startswith("belakang-") for k in selected):
             with self.db:
                 self.db.executemany(
                     "update job set exported=1 where id=?", [(k,) for _, k in chosen]
                 )
-            return dest.name
+        return dest.name
 
 
 def restore(src, parent):
@@ -1008,9 +1019,12 @@ class Worker:
         elif op == "backup":
             result = p.backup(a["folder"])
         elif op == "plan":
-            chosen, total = p.export_plan(a["mode"], a["selection"])
-            result = dict(count=len(chosen), total=total)
+            _, _, result = p.package_plan(a["mode"], a["selection"])
         elif op == "export":
+            need(
+                type(a.get("expected")) is int and isinstance(a.get("snapshot"), str),
+                "Periksa isi ZIP kembali.",
+            )
             result = p.export(
                 a["folder"],
                 a["mode"],
@@ -1018,6 +1032,8 @@ class Worker:
                 a["partial"],
                 Path(a["control"]),
                 a["expected"],
+                outputs=a.get("outputs"),
+                snapshot=a["snapshot"],
             )
         else:
             raise ValueError("Perintah tidak dikenal")

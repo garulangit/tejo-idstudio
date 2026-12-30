@@ -67,3 +67,17 @@ Build Windows 733bf3b lulus termasuk uji ABI sintetis dan penolakan DLL asing. T
 ## 2.1 fase 10 · Buktikan skala Windows dan dokumentasikan impor SDK serta dua tema · dari d216beb
 
 Pada d216beb Windows lulus EXE, tema, skala Electron 1/1,25/1,5, SHA256 dan ekstraksi ulang. Audit 26 simbol terhadap ekspor x64 dan pemeriksaan layout header lulus. Kit, lint, 29 tes, 7 integrasi dan 12 konfigurasi Chromium lulus. Dokumentasikan batas izin Canon, 26 tangkapan contoh dan laporan kompatibilitas. Paket standar tidak membawa SDK. Pemuatan runtime resmi, perangkat kamera dan cetak fisik NOT RUN. Build ulang dan checksum dicatat pada PR #3.
+
+## 2.2 · Ekspor pilihan · dari main 971407913f7e779e3a0fc748785b7f35184777bc
+
+Branch v2.2-export-checklist. Bawaan PDF depan dan Cetak.txt untuk satu NIK sintetis turun dari 17.466.531 menjadi 881.302 byte. Verifikasi kelengkapan, persetujuan parsial, identitas dan nama berkas. Tes awal mendeteksi pembuatan raster yang tidak diminta serta fokus hilang saat Esc. Keduanya sudah diperbaiki. PASS lokal kit, lint, build, preferensi proyek, 38 tes Python, 4.095 variasi jalur, 18 ZIP serta Playwright khusus ekspor pada 12 konfigurasi dan dua tema. Bukti di [EKSPOR.md](docs/2.2/EKSPOR.md).
+
+Hasil regresi menyeluruh dan paket Windows beserta SHA-256 dicatat di Actions dan PR per revisi. Tanpa perubahan kamera, dependensi maupun artwork cetak. Uji kamera fisik dan cetak tidak dijalankan dalam fase ini. Tunggu audit dan persetujuan pemilik sebelum merge. Fase berikutnya memakai cabang baru dari main setelah 2.2 digabung.
+
+### 2.2 · Perbaikan integritas dari 2856b38
+
+Setelah tes lokal, penambahan panduan ekspor ke docs/04-Produksi.md mengubah salah satu berkas kit. Pemeriksaan arsip sumber serta [Actions](https://github.com/garulangit/tejo-idstudio/actions/runs/52797979696) mendeteksi perbedaan. Kembalikan dokumen kit persis dari 9714079 dan pindahkan panduan ke docs/2.2/EKSPOR.md. SHA-256 seluruh manifest dan tools/check_kit.py kembali PASS tanpa mengubah nilai acuan. Ulangi Actions dari revisi perbaikan.
+
+### 2.2 · Fokus setelah Produksi dari ecee199
+
+[PR Linux dan Windows](https://github.com/garulangit/tejo-idstudio/actions/runs/52798297415) lulus, termasuk ekspor satu NIK dengan Impact di Windows. Dalam [pengulangan terpisah](https://github.com/garulangit/tejo-idstudio/actions/runs/52798289351), Playwright terhenti di Tinjau. Reproduksi lokal setelah berpindah dari Produksi memperlihatkan fokus pencarian berpindah terlambat ke judul. Kini Tinjau mengarahkan fokus ke pencarian. Tes memeriksa fokus lalu mengetik NIK dengan keyboard. Reproduksi dan seluruh alur 1093 × 614 termasuk kedua dialog ekspor kembali lulus. Gabungkan baris galat Playwright pada anotasi CI agar jejak kegagalan terbaca. Tidak mengubah jalur kamera.

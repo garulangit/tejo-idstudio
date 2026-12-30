@@ -6,6 +6,7 @@ import zipfile
 from pathlib import Path
 
 from camera import Camera, uuid4
+from print_package import OUTPUTS
 from studio import IMPACT, Project, R, Worker, restore
 
 P = Path("sample/Photos/000001.jpg")
@@ -49,11 +50,20 @@ class Cases(unittest.TestCase):
         k = p.get(D[0])[1]
         self.assertTrue(p.out(k, "front").exists())
         if IMPACT.exists():
-            z = p.export(self.root, "all", [], False)
+            default = self.root / p.export(self.root, "all", [], False)
+            with zipfile.ZipFile(default) as file:
+                name = "idcard-Simulasi-000001-Pramudi.pdf"
+                self.assertCountEqual(file.namelist(), [name, "Cetak.txt"])
+                self.assertEqual(file.read(name), p.out(k, "front").read_bytes())
+                self.assertLess(default.stat().st_size, 2_000_000)
+                print(
+                    f"::notice::PASS ZIP bawaan 1 NIK, PDF identik, {default.stat().st_size} byte"
+                )
+            z = p.export(self.root, "all", [], False, outputs=OUTPUTS)
             with zipfile.ZipFile(self.root / z) as file:
                 self.assertEqual(len(file.namelist()), 13)
                 with R.pdf.open(
-                    stream=file.read("gabungan/duplex.pdf"), filetype="pdf"
+                    stream=file.read("dupleks/dupleks.pdf"), filetype="pdf"
                 ) as doc:
                     self.assertEqual(len(doc), 2)
 
