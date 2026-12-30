@@ -52,10 +52,122 @@
       <button
         class="primary"
         [disabled]="s.sim || !u.ready || u.busy"
-        (click)="u.send()"
+        id="exportButton"
+        (click)="open(packageDialog)"
       >
-        <tj-icon name="print" />Buat ZIP percetakan
+        <tj-icon name="print" />{{
+          u.busyOp === "plan" ? "Memeriksa hasil…" : "Buat ZIP percetakan"
+        }}
       </button>
     }
   </div>
+  <dialog
+    #packageDialog
+    (close)="u.focus('exportButton')"
+    class="packageDialog"
+    aria-labelledby="packageTitle"
+    aria-describedby="packageScope"
+  >
+    <div class="packageTop">
+      <div>
+        <h2 id="packageTitle"><tj-icon name="print" /> Isi ZIP percetakan</h2>
+        <span id="packageScope"
+          >{{ plan.count }} dari {{ plan.total }} kru ·
+          {{ plan.total - plan.count }} tidak disertakan</span
+        >
+      </div>
+      <div class="estimate" role="status" aria-atomic="true">
+        <span>Estimasi ZIP</span>
+        <strong>{{ outputs.length ? size : "—" }}</strong>
+      </div>
+    </div>
+    <div class="packageBody">
+      <section>
+        <h3>Berkas terpisah</h3>
+        @for (design of designs; track design.key) {
+          <div class="formatRow">
+            <div>
+              <b>{{ design.label }}</b><small>{{ design.detail }}</small>
+            </div>
+            @for (fmt of formats; track fmt) {
+              @let key = design.key + "-" + fmt;
+              <label>
+                <input
+                  type="checkbox"
+                  [attr.aria-label]="design.label + ' ' + fmt.toUpperCase()"
+                  [checked]="outputs.includes(key)"
+                  (change)="toggle(key)"
+                />
+                {{ fmt.toUpperCase() }}
+              </label>
+            }
+          </div>
+        }
+      </section>
+      <section class="collected">
+        <h3>PDF gabungan</h3>
+        @for (item of collections; track item.key) {
+          <label
+            ><input
+              type="checkbox"
+              [attr.aria-label]="'PDF gabungan ' + item.label"
+              [checked]="outputs.includes(item.key)"
+              (change)="toggle(item.key)"
+            />
+            <span
+              >{{ item.label }}
+              @if (item.detail) {
+                <small>{{ item.detail }}</small>
+              }
+            </span>
+          </label>
+        }
+      </section>
+      <div class="packageNote">
+        @if (!outputs.length) {
+          <span class="warning" role="alert"
+            >Pilih setidaknya satu jenis berkas.</span
+          >
+        } @else {
+          <div>
+            <b>{{ files }} berkas</b> termasuk Cetak.txt ·
+            {{
+              outputs.length === 1
+                ? "Satu folder"
+                : outputs.length + " subfolder menurut jenis"
+            }}
+          </div>
+          @if (onlyBack) {
+            <small>Hanya master belakang. Status ekspor kru tetap.</small>
+          } @else {
+            <small
+              >Nama berkas per kru memuat nama, NIK dan jabatan. Kirim hanya ke
+              percetakan yang dituju.</small
+            >
+          }
+        }
+      </div>
+      @if (plan.total > plan.count) {
+        <label class="partialCheck">
+          <input type="checkbox" [(ngModel)]="partial" />
+          Ekspor hanya {{ plan.count }} kru dan lewati
+          {{ plan.total - plan.count }}
+          lainnya
+        </label>
+      }
+    </div>
+    <div class="packageFoot">
+      <button class="link" (click)="outputs = ['idcard-pdf']">Bawaan</button>
+      <button class="link" (click)="outputs = keys.slice()">Pilih semua</button>
+      <span class="grow"></span>
+      <button (click)="packageDialog.close()">Batal</button>
+      <button
+        class="primary"
+        [disabled]="!canExport"
+        (click)="submit(packageDialog)"
+      >
+        <tj-icon name="folder" /> Pilih folder &amp; ekspor
+      </button>
+    </div>
+  </dialog>
 }

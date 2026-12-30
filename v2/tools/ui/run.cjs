@@ -1,6 +1,6 @@
 // Dari v2/. Hanya dialog OS diganti. Semua respons data berasal dari proses studio.py.
 const { chromium } = require("playwright");
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
 const { createInterface } = require("node:readline");
 const fs = require("node:fs"),
   path = require("node:path"),
@@ -9,6 +9,7 @@ const fs = require("node:fs"),
 const assert = require("node:assert/strict");
 const before = process.argv.includes("--before");
 const out = process.env.TEJO_SHOTS;
+const testExport = process.argv.includes("--export");
 const sizes = [
   [1366, 768, 1],
   [1093, 614, 1.25],
@@ -55,6 +56,28 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     pending.shift()(JSON.parse(line)),
   );
   await page.exposeFunction("invoke", async (op, a) => {
+    if (testExport && op === "open") {
+      recent ??= execFileSync(
+        process.env.TEJO_PYTHON || "python",
+        [
+          "-c",
+          "from test_export import ui_project; import sys; print(ui_project(sys.argv[1]))",
+          scratch,
+        ],
+        { encoding: "utf8" },
+      ).trim();
+      a.folder = recent;
+    }
+    if (testExport && op === "export") {
+      a.folder = scratch;
+      a.control = scratch;
+    }
+    if (testExport && op === "progress") {
+      const f = path.join(scratch, "progress");
+      return {
+        data: fs.existsSync(f) ? Number(fs.readFileSync(f, "utf8")) : 0,
+      };
+    }
     if (op === "resume") {
       op = "open";
       a.folder = recent;
@@ -209,6 +232,20 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     });
     await page.goto("http://127.0.0.1/index.html");
     await page.locator(".formats button").first().waitFor();
+    if (testExport) {
+      await require("./export.cjs")({
+        page,
+        click,
+        key,
+        button,
+        see,
+        shot,
+        assert,
+        scratch,
+      });
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (!before) {
       assert.equal(
         await page.evaluate(() => document.documentElement.dataset.theme),

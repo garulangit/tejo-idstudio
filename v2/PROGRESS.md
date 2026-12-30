@@ -67,3 +67,9 @@ Build Windows 733bf3b lulus termasuk uji ABI sintetis dan penolakan DLL asing. T
 ## 2.1 fase 10 · Buktikan skala Windows dan dokumentasikan impor SDK serta dua tema · dari d216beb
 
 Pada d216beb Windows lulus EXE, tema, skala Electron 1/1,25/1,5, SHA256 dan ekstraksi ulang. Audit 26 simbol terhadap ekspor x64 dan pemeriksaan layout header lulus. Kit, lint, 29 tes, 7 integrasi dan 12 konfigurasi Chromium lulus. Dokumentasikan batas izin Canon, 26 tangkapan contoh dan laporan kompatibilitas. Paket standar tidak membawa SDK. Pemuatan runtime resmi, perangkat kamera dan cetak fisik NOT RUN. Build ulang dan checksum dicatat pada PR #3.
+
+## 2.2 · Ekspor pilihan · dari main 971407913f7e779e3a0fc748785b7f35184777bc
+
+Branch v2.2-export-checklist. Bawaan PDF depan dan Cetak.txt untuk satu NIK sintetis turun dari 17.466.531 menjadi 881.302 byte. Verifikasi kelengkapan, persetujuan parsial, identitas dan nama berkas. Tes awal mendeteksi pembuatan raster yang tidak diminta serta fokus hilang saat Esc. Keduanya sudah diperbaiki. PASS lokal kit, lint, build, preferensi proyek, 38 tes Python, 4.095 variasi jalur, 18 ZIP serta Playwright khusus ekspor pada 12 konfigurasi dan dua tema. Bukti di [EKSPOR.md](docs/2.2/EKSPOR.md).
+
+Hasil regresi menyeluruh dan paket Windows beserta SHA-256 dicatat di Actions dan PR per revisi. Tanpa perubahan kamera, dependensi maupun artwork cetak. Uji kamera fisik dan cetak tidak dijalankan dalam fase ini. Tunggu audit dan persetujuan pemilik sebelum merge. Fase berikutnya memakai cabang baru dari main setelah 2.2 digabung.

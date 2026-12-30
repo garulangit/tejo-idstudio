@@ -98,4 +98,111 @@ export class Review extends View {}
   imports: [FormsModule, Icon, CrewList],
   templateUrl: "export.html",
 })
-export class ExportPanel extends View {}
+export class ExportPanel extends View {
+  readonly designs = [
+    { key: "idcard", label: "ID Card", detail: "Depan per kru" },
+    { key: "idboard", label: "ID Board", detail: "Per kru" },
+    { key: "belakang", label: "Belakang", detail: "Satu master" },
+  ];
+  readonly formats = ["pdf", "jpg", "png"];
+  readonly collections = [
+    { key: "gabungan-idcard", label: "ID Card depan" },
+    { key: "gabungan-idboard", label: "ID Board" },
+    {
+      key: "dupleks",
+      label: "Dupleks",
+      detail: "Depan dan belakang bergantian",
+    },
+  ];
+  readonly keys = [
+    ...this.designs.flatMap((d) => this.formats.map((f) => d.key + "-" + f)),
+    ...this.collections.map((d) => d.key),
+  ];
+  readonly storage = "tejo-export-outputs";
+  plan: {
+    count: number;
+    total: number;
+    snapshot: string;
+    estimates: Record<string, number>;
+  } = { count: 0, total: 0, snapshot: "", estimates: {} };
+  outputs = ["idcard-pdf"];
+  partial = false;
+
+  get files() {
+    return this.outputs.reduce(
+      (n, key) => n + (/^id(card|board)-/.test(key) ? this.plan.count : 1),
+      1,
+    );
+  }
+  get size() {
+    const bytes = this.outputs.reduce(
+      (n, k) => n + (this.plan.estimates[k] || 0),
+      0,
+    );
+    const unit = bytes >= 1e9 ? 1e9 : 1e6;
+    return (
+      (bytes / unit).toLocaleString("id-ID", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }) + (unit === 1e9 ? " GB" : " MB")
+    );
+  }
+  get onlyBack() {
+    return (
+      this.outputs.length > 0 &&
+      this.outputs.every((k) => k.startsWith("belakang-"))
+    );
+  }
+  get canExport() {
+    return (
+      this.outputs.length > 0 &&
+      (this.plan.count === this.plan.total || this.partial) &&
+      !this.u.busy
+    );
+  }
+  toggle(key: string) {
+    this.outputs = this.outputs.includes(key)
+      ? this.outputs.filter((k) => k !== key)
+      : [...this.outputs, key];
+  }
+  async open(dialog: HTMLDialogElement) {
+    if (dialog.open || this.u.exporting) return;
+    const r = await this.u.call("plan", {
+      mode: this.u.scope,
+      selection: this.u.selection,
+    });
+    if (!r) return;
+    if (!r.result.count) {
+      this.u.err = "Belum ada hasil siap untuk pilihan ini";
+      return;
+    }
+    this.plan = r.result;
+    this.partial = false;
+    this.outputs = ["idcard-pdf"];
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.storage) || "null");
+      if (
+        Array.isArray(saved) &&
+        saved.length &&
+        saved.every((k) => this.keys.includes(k))
+      ) {
+        this.outputs = this.keys.filter((k) => saved.includes(k));
+      }
+    } catch {
+      /* Tetap gunakan PDF ketika preferensi tidak dapat dibaca. */
+    }
+    dialog.showModal();
+  }
+  async submit(dialog: HTMLDialogElement) {
+    if (!this.canExport || !dialog.open) return;
+    dialog.close();
+    if (await this.u.send(this.plan, this.outputs)) {
+      try {
+        localStorage.setItem(this.storage, JSON.stringify(this.outputs));
+      } catch {
+        this.u.notice += " · Pilihan format tidak tersimpan.";
+      }
+    }
+    this.u.focus("exportButton");
+  }
+}

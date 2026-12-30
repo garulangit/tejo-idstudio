@@ -738,27 +738,11 @@ export class Session {
   async cancel() {
     await window.tj.cancelExport();
   }
-  async send() {
-    const options = { mode: this.scope, selection: this.selection };
-    const r = await this.call("plan", options);
-    if (!r) return;
-    const { count, total } = r.result;
-    if (!count) {
-      this.err = "Belum ada hasil siap untuk pilihan ini";
-      return;
-    }
-    if (
-      !(await this.ask(
-        "Ekspor " +
-          count +
-          " dari " +
-          total +
-          " kru. " +
-          (total - count) +
-          " tidak disertakan. Lanjutkan?",
-      ))
-    )
-      return;
+  async send(
+    plan: { count: number; total: number; snapshot: string },
+    outputs: string[],
+  ) {
+    const { count, total, snapshot } = plan;
     this.exporting = true;
     this.target = count;
     this.completed = 0;
@@ -766,8 +750,11 @@ export class Session {
       this.completed = (await window.tj.progress()).data || 0;
     }, 500);
     try {
-      await this.call("export", {
-        ...options,
+      return await this.call("export", {
+        mode: this.scope,
+        selection: this.selection,
+        snapshot,
+        outputs,
         expected: count,
         partial: count < total,
       });
