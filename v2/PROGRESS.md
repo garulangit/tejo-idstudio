@@ -87,3 +87,9 @@ Setelah tes lokal, penambahan panduan ekspor ke docs/04-Produksi.md mengubah sal
 Branch v2.3-liveview. Turunkan interval EVF dan pembacaan UI ke 33 ms. Kecilkan hanya EVF di atas lebar 960 px dengan WIC Windows dan JPEG kualitas 70 sebelum base64. Validasi Pillow pada frame pertama dan tiap 30 frame berikutnya. Panel uji menghitung event baru selama dua detik, menampilkan ukuran JPEG dan menutup koneksi. Uji simulator terbatas pada proyek latihan. Tidak menambah paket atau mengubah jalur jepret, transfer JPEG dan render.
 
 Lokal 1366 × 768, transport pembanding 9,11 → 30,50 fps. Simulator melalui worker sampai elemen gambar 27,79 fps. Kit 40/40, lint, build Angular, preferensi proyek dan PTP sintetis lulus. Regresi lengkap serta uji WIC dan EXE di Windows dalam verifikasi. R50 fisik pada resolusi semula NOT RUN. Menunggu audit Muse, uji Bos, ACC dan merge oleh pemilik sebelum cabang 2.4.
+
+### 2.3 · Ketepatan waktu EVF dan pengambilan artifact dari f94387c
+
+[Run awal](https://github.com/garulangit/tejo-idstudio/actions/runs/52849159664) mencatat EVF sintetis Windows 20,83 fps. JPEG pratinjau 1600 × 1200 turun dari 125.698 ke 35.447 byte pada 960 × 720. JPEG jepret sintetis 2400 × 3200 identik. Build, smoke dan unggahan lulus. Langkah unduh pada detik yang sama gagal menemukan nama artifact, sedangkan API mencatat ID 18281486575. Ambil dengan ID dari langkah unggah setelah jeda publikasi. Pertahankan pemeriksaan SHA-256, ekstraksi dan eksekusi ulang EXE.
+
+Untuk memperbesar margin terhadap 20 fps, gunakan timer lokal Windows resolusi tinggi saat menunggu 5 ms di antara pemeriksaan EVF. Tetap gunakan Sleep(5) saat transfer dan jika timer tidak tersedia. Tidak mengubah resolusi sistem. Lulus lokal 42 tes Python, termasuk 38 lama, PTP dan Node. Pengujian UI 100/125/150% serta perbandingan blok jepret dan transfer terhadap main lulus. Ulangi verifikasi di Windows.

@@ -76,6 +76,7 @@ jobs:
             exit 1
           }
       - if: runner.os == 'Windows'
+        id: portable
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: TJ-ID-Studio-v2.3-win-x64-portable
@@ -86,10 +87,20 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - if: runner.os == 'Windows'
+        name: Tunggu publikasi ID artifact
+        shell: pwsh
+        env:
+          ARTIFACT_ID: ${{ steps.portable.outputs.artifact-id }}
+        run: |
+          if ($env:ARTIFACT_ID -notmatch '^[0-9]+$') {throw 'ID artifact tidak tersedia'}
+          # Indeks Actions kadang belum memuat artifact pada detik unggahan selesai.
+          Start-Sleep -Seconds 5
+      - if: runner.os == 'Windows'
         name: Unduh kembali paket dari Actions
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: TJ-ID-Studio-v2.3-win-x64-portable
+          artifact-ids: ${{ steps.portable.outputs.artifact-id }}
+          merge-multiple: true
           path: v2/build/unduh
       - if: runner.os == 'Windows'
         name: Verifikasi unduhan dan EXE hasil ekstraksi

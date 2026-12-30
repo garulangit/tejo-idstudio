@@ -165,6 +165,10 @@ struct Bridge {
     }
     void run() {
         auto in = GetStdHandle(STD_INPUT_HANDLE);
+        // Sleep(5) bisa dibulatkan ke 15,6 ms. Timer lokal hanya untuk EVF,
+        // tanpa mengubah resolusi timer sistem atau penantian saat transfer.
+        winrt::handle evfTimer{CreateWaitableTimerExW(nullptr, nullptr,
+            CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_MODIFY_STATE | SYNCHRONIZE)};
         string line;
         try {
             while (std::cout.good()) {
@@ -193,6 +197,13 @@ struct Bridge {
                     }
                 }
                 tick();
+                if (!stream.empty() && capture.empty() && evfTimer) {
+                    LARGE_INTEGER delay{};
+                    delay.QuadPart = -50'000; // Relatif 5 ms dalam satuan 100 ns.
+                    if (SetWaitableTimer(evfTimer.get(), &delay, 0, nullptr, nullptr, FALSE) &&
+                        WaitForSingleObject(evfTimer.get(), 16) == WAIT_OBJECT_0)
+                        continue;
+                }
                 Sleep(5);
             }
             if (!capture.empty())
