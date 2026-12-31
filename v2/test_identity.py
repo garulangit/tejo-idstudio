@@ -53,6 +53,7 @@ class Identity(unittest.TestCase):
             if k:
                 self.assertEqual(new[0], f"00{int(d[0]) % 3 + 1}")
                 self.assertNotEqual(key, k)
+                self.assertEqual(p.out(key, "front").parent.name, key)
                 self.assertEqual(
                     len(
                         list(

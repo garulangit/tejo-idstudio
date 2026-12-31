@@ -1,7 +1,3 @@
-# Tejo Card Studio 2.5.0 · Pengujian internal
-
-[Panduan koreksi dan migrasi](docs/2.5/CATATAN-RILIS.md) · [Uji lapangan](docs/2.5/LAPANGAN.md). Bukti versi terdahulu di bawah ini bersifat historis.
-
 # TJ ID Studio 2.0 • Kit pengembangan
 
 Buka Codex pada garulangit/tejo-idstudio dengan basis work. Lampirkan ZIP ini dan kirim isi PERINTAH.txt. Jika unggahan ZIP tidak tersedia, tempatkan folder v2/ hasil ekstraksi di root checkout kerja dan kirim perintah yang sama. Versi desktop lama tetap terpisah.

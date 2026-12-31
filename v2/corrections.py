@@ -165,7 +165,7 @@ def apply(p, changes, source, validate):
                 h, c = p.q(
                     "select h,c from revision where id=? and n=?", (k, n)
                 ).fetchone()
-                k = uuid()
+                k = uuid().replace("-", "")
                 p.q("insert into revision values(?,?,?,?,?)", (k, n, data, h, c))
                 p.q("insert into job(id,state) values(?,'Antre')", (k,))
             p.q("update employee set nik=?,d=?,active=? where n=?", (d[0], data, k, n))
