@@ -183,7 +183,13 @@ export class Session {
   mode = "Kamera Live";
   backend = "usb";
   autofocus = true;
-  checked?: { model: string; frame: string; battery: number };
+  checked?: {
+    model: string;
+    frame: string;
+    battery: number;
+    fps: number;
+    frameBytes: number;
+  };
   checkedAt = "";
   cameraBusy = "";
   busyOp = "";
@@ -300,11 +306,14 @@ export class Session {
       timeStyle: "short",
     }).format(new Date(date.replace(" ", "T") + "Z"));
   }
-  async diagnose() {
+  async diagnose(simulator = false) {
     if (this.busy) return;
     this.checked = undefined;
-    this.cameraBusy = "Menghubungkan untuk uji…";
-    this.checked = await this.call("checkCamera", { backend: this.backend });
+    this.cameraBusy = "Menghubungkan dan mengukur Live View selama 2 detik…";
+    this.checked = await this.call("checkCamera", {
+      backend: this.backend,
+      simulator,
+    });
     this.cameraBusy = "";
     if (this.checked) {
       this.checkedAt = new Date().toLocaleTimeString("id-ID");
@@ -425,9 +434,17 @@ export class Session {
       this.info = r || {};
       if (r?.edsdk) this.backend = "edsdk";
     });
-    this.zone.runOutsideAngular(() =>
+    this.zone.runOutsideAngular(() => {
+      // Pertahankan interval pemantauan folder dan antrean saat kamera tidak aktif.
       setInterval(() => {
-        if (this.busy || this.running || this.timer || this.question) return;
+        if (
+          this.model ||
+          this.busy ||
+          this.running ||
+          this.timer ||
+          this.question
+        )
+          return;
         if (this.retryAt && this.retryAt <= Date.now() && this.active) {
           this.zone.run(() => this.connect(true));
           return;
@@ -436,16 +453,20 @@ export class Session {
           this.zone.run(() => this.detect());
           return;
         }
+        if (this.s && (this.watch || (!this.s.paused && this.queued)))
+          this.zone.run(() => this.poll());
+      }, 110);
+      setInterval(() => {
         if (
-          this.s &&
+          this.model &&
           !this.busy &&
-          !this.timer &&
           !this.running &&
-          (this.model || this.watch || (!this.s.paused && this.queued))
+          !this.timer &&
+          !this.question
         )
           this.zone.run(() => this.poll());
-      }, 110),
-    );
+      }, 33);
+    });
   }
   async poll() {
     if (!this.s || this.busy || this.timer || this.running) return;

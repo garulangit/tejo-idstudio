@@ -1,8 +1,16 @@
-# Tejo Card Studio 2.2.0 · Verifikasi paket Windows x64
+# Tejo Card Studio 2.3.0 · Verifikasi paket Windows x64
 
 Kandidat evaluasi internal. Periksa SHA-256 ZIP bagian dalam terhadap SHA256SUMS.txt dari unduhan Actions yang sama. Cocokkan juga dengan anotasi job Windows. Lihat QA.txt untuk hasil smoke paket tersebut dan icon.png untuk ikon EXE yang diekstrak.
 
 [Regresi tema 2.1](https://github.com/garulangit/tejo-idstudio/blob/v2.1-ui-ux/v2/docs/2.1/TEMA.md) · [SDK Canon](https://github.com/garulangit/tejo-idstudio/blob/v2.1-ui-ux/v2/docs/2.1/SDK.md) · [Kompatibilitas kamera](https://github.com/garulangit/tejo-idstudio/blob/v2.1-ui-ux/v2/docs/2.1/KAMERA.md) · [Pembanding awal 48 tangkapan layar](https://github.com/garulangit/tejo-idstudio/blob/v2.1-ui-ux/v2/docs/2.1/QA.md) · [Desain dan asal logo](https://github.com/garulangit/tejo-idstudio/blob/v2.1-ui-ux/v2/docs/2.1/DESIGN.md) · [Riwayat QA 2.0](https://github.com/garulangit/tejo-idstudio/blob/992a6c1/v2/QA.md)
+
+## Live View 2.3
+
+[Metode, bukti fps dan panel diagnostik](https://github.com/garulangit/tejo-idstudio/blob/v2.3-liveview/v2/docs/2.3/LIVEVIEW.md)
+
+- Dari main `30d4b36c48dab7645198f52d2fcf18da3a323400`. Transport JPEG terkontrol di Chromium lokal, 1366 × 768, naik dari 9,11 ke 30,50 fps. Simulator melalui worker hingga gambar selesai dimuat mencapai 27,79 fps. Ambang sintetis 20 fps.
+- Job Windows menguji EVF 720 × 960 tanpa kompresi ulang dan 1600 × 1200 menjadi 960 × 720. Tes membandingkan byte JPEG hasil jepret 2400 × 3200 terhadap sumber sintetis. Periksa angka, status dan checksum di Actions pada SHA yang sama dengan paket.
+- NOT RUN untuk uji fisik 2.3. Pertahankan resolusi kamera semula. Wajib audit Muse, uji Bos, ACC dan merge oleh pemilik sebelum melanjutkan ke fase 2.4.
 
 ## Ekspor 2.2
 

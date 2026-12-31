@@ -4,9 +4,11 @@
 #include <wincrypt.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Data.Json.h>
+#include "preview.hpp"
 #include <filesystem>
 #include <iostream>
 #include <regex>
+#include <utility>
 
 using namespace tj;
 using std::string;
@@ -47,6 +49,7 @@ struct Bridge {
     bool probed = false, opened = false, hasFrame = false;
     Clock::time_point next{}, deadline{}, lastFrame{};
     unsigned long long sequence = 0;
+    Preview preview;
     string ids() const { return "\"sessionId\":\"" + session + "\",\"captureId\":\"" + capture + "\""; }
     void fail(const string &reason) {
         if (!capture.empty()) {
@@ -134,7 +137,7 @@ struct Bridge {
     void tick() {
         if (!opened || Clock::now() < next)
             return;
-        next = Clock::now() + (capture.empty() ? 95ms : 35ms);
+        next = Clock::now() + (capture.empty() ? 33ms : 35ms);
         const bool armed = !capture.empty();
         auto photo = camera.poll(armed);
         if (armed) {
@@ -153,6 +156,7 @@ struct Bridge {
             if (bytes.empty())
                 return;
             require(jpeg(bytes) && bytes.size() <= MaxFrame, "INVALID_JPEG");
+            bytes = preview.fit(std::move(bytes));
             lastFrame = Clock::now();
             hasFrame = true;
             emit("\"type\":\"frame\",\"streamId\":\"" + stream + "\",\"seq\":" +
@@ -161,6 +165,10 @@ struct Bridge {
     }
     void run() {
         auto in = GetStdHandle(STD_INPUT_HANDLE);
+        // Sleep(5) bisa dibulatkan ke 15,6 ms. Timer lokal hanya untuk EVF,
+        // tanpa mengubah resolusi timer sistem atau penantian saat transfer.
+        winrt::handle evfTimer{CreateWaitableTimerExW(nullptr, nullptr,
+            CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_MODIFY_STATE | SYNCHRONIZE)};
         string line;
         try {
             while (std::cout.good()) {
@@ -189,6 +197,13 @@ struct Bridge {
                     }
                 }
                 tick();
+                if (!stream.empty() && capture.empty() && evfTimer) {
+                    LARGE_INTEGER delay{};
+                    delay.QuadPart = -50'000; // Relatif 5 ms dalam satuan 100 ns.
+                    if (SetWaitableTimer(evfTimer.get(), &delay, 0, nullptr, nullptr, FALSE) &&
+                        WaitForSingleObject(evfTimer.get(), 16) == WAIT_OBJECT_0)
+                        continue;
+                }
                 Sleep(5);
             }
             if (!capture.empty())

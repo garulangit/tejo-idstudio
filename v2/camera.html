@@ -22,14 +22,25 @@
       >
         Uji Live View
       </button>
+      @if (u.s?.sim) {
+        <button [disabled]="u.busy || u.watch" (click)="u.diagnose(true)">
+          Uji simulator
+        </button>
+      }
       @if (u.checked; as test) {
-        <img
-          width="76"
-          height="58"
-          [src]="'data:image/jpeg;base64,' + test.frame"
-          alt="Cuplikan uji Live View"
-        />
-        <span>{{ test.model }} · {{ u.checkedAt }} · Uji ditutup</span>
+        <output aria-label="Hasil uji Live View">
+          <img
+            width="76"
+            height="58"
+            [src]="'data:image/jpeg;base64,' + test.frame"
+            alt="Cuplikan uji Live View"
+          />
+          <div>
+            <strong>{{ test.fps.toFixed(1) }} fps</strong>
+            · {{ (test.frameBytes / 1000).toFixed(1) }} KB/frame
+            <span>{{ test.model }} · {{ u.checkedAt }} · Uji ditutup</span>
+          </div>
+        </output>
       } @else if (!u.info.canon) {
         <span>Uji kamera memerlukan paket Windows lengkap.</span>
       } @else if (u.scanning && u.device) {

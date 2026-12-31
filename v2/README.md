@@ -1,13 +1,13 @@
-# Tejo Card Studio 2.2.0
+# Tejo Card Studio 2.3.0
 
 Panduan operator · Windows x64 · Kandidat evaluasi internal
 
 ## Instalasi
 
-Buka [Actions](https://github.com/garulangit/tejo-idstudio/actions/workflows/tj-id-v2-windows.yml), pilih run hijau pada revisi 2.2 yang diuji lalu Artifacts → TJ-ID-Studio-v2.2-win-x64-portable. Ekstrak unduhan. Bandingkan nilai berikut dengan SHA256SUMS.txt sebelum mengekstrak paket.
+Buka [Actions](https://github.com/garulangit/tejo-idstudio/actions/workflows/tj-id-v2-windows.yml), pilih run hijau pada revisi 2.3 yang diuji lalu Artifacts → TJ-ID-Studio-v2.3-win-x64-portable. Ekstrak unduhan. Bandingkan nilai berikut dengan SHA256SUMS.txt sebelum mengekstrak paket.
 
 ```powershell
-Get-FileHash .\TJ-ID-Studio-v2.2-win-x64-portable.zip -Algorithm SHA256
+Get-FileHash .\TJ-ID-Studio-v2.3-win-x64-portable.zip -Algorithm SHA256
 ```
 
 Ekstrak ZIP bagian dalam seluruhnya ke folder lokal. Jalankan **Tejo Card Studio.exe** dari folder lengkap. Jangan memindahkan EXE sendirian. Paket CI tanpa tanda tangan digital, tanpa EDSDK dan tanpa Impact. Jika Windows memblokirnya, minta TI memeriksa asal, hash dan kebijakan aplikasi. Pertahankan proteksi Windows.
@@ -19,7 +19,7 @@ Tema awal gelap. Klik ikon matahari atau bulan di kanan atas atau pilih **Pengat
 ## Sesi pertama
 
 1. **Proyek**. Lanjutkan proyek terakhir atau buka folder TJ-… yang lengkap. Uji versi baru dengan salinan atau pulihkan cadangan ke folder baru. Untuk proyek baru ketik nama dan pilih folder lokal yang bisa ditulis di luar aplikasi. Aktifkan **Mode latihan** hanya untuk simulasi. Ekspor percetakan dikunci selama latihan.
-2. **Data Kru**. Unduh Master-Karyawan. Pilih XLSX dan gunakan kolom NIK bertipe teks agar `000001` tetap utuh. Impor master, periksa baris lalu **Proses semua valid**. Atau pilih **Tambah kru** dan isi NIK, nama, jabatan serta operator. Pilih **Sunting** untuk memperbarui data pada NIK yang sama. Contoh sintetis tersedia di [sample](https://github.com/garulangit/tejo-idstudio/tree/v2.2-export-checklist/v2/sample).
+2. **Data Kru**. Unduh Master-Karyawan. Pilih XLSX dan gunakan kolom NIK bertipe teks agar `000001` tetap utuh. Impor master, periksa baris lalu **Proses semua valid**. Atau pilih **Tambah kru** dan isi NIK, nama, jabatan serta operator. Pilih **Sunting** untuk memperbarui data pada NIK yang sama. Contoh sintetis tersedia di [sample](https://github.com/garulangit/tejo-idstudio/tree/v2.3-liveview/v2/sample).
 3. **Foto**. Pilih Kamera Live, Foto Manual atau Photo Merge. Untuk sesi perseorangan, cari NIK utuh lalu tekan Enter. Jika nama sama, pilih NIK dari tabel. Memilih kru di Foto mencatat kehadiran sekali meski sesi dibatalkan. Gunakan **Tinjau** untuk memeriksa hasil tanpa mencatat kehadiran baru.
 4. Kamera Live menyambung otomatis untuk kru yang belum memiliki hasil. Tunggu gambar. Jika otomatis dinonaktifkan, tekan Enter pada tombol sambungkan. Tekan **Spasi** saat bidang foto terfokus. Untuk manual, pilih JPEG atau PNG. Periksa foto, nama, NIK, ID Card dan ID Board. Di layar sempit buka **Kontrol** untuk zoom, geser, putar atau pulihkan foto dan crop revisi terdahulu. Klik pratinjau atau fokuskan dengan Tab lalu tekan Enter untuk memperbesar. Esc menutup tampilan besar. Periksa kedua desain kembali.
 5. Saat bidang foto terfokus, panah kiri/kanan memilih kandidat dan Spasi memotret ulang jika kamera siap. **Enter** atau **Simpan & lanjut** menyetujui pratinjau aktif. Tunggu pesan tersimpan. Fokus kembali ke pencarian. **Esc** menutup kontrol atau meminta pembatalan sesi. Foto yang belum terikat akan tersedia di **Tinjau** untuk dicocokkan manual.
@@ -45,18 +45,22 @@ Di **Cadangan dan Pemulihan** pilih **Cadangkan sekarang** ke drive lokal lain. 
 
 ## Kamera Live
 
-Paket Windows memuat `resources/worker/canon/bridge.exe`. Anda dapat mencoba USB langsung tanpa EOS Utility dan tanpa SDK. Jalur Windows memakai perintah PTP Canon melalui Windows Portable Devices (WPD). Dukungan perintah tersebut bergantung pada driver dan firmware. Belum ada pengujian dengan R50 fisik.
+Paket Windows memuat `resources/worker/canon/bridge.exe`. Anda dapat mencoba USB langsung tanpa EOS Utility dan tanpa SDK. Jalur Windows memakai perintah PTP Canon melalui Windows Portable Devices (WPD). Dukungan perintah tersebut bergantung pada driver dan firmware. Uji fisik R50 versi 2.3 pada pengaturan kamera semula masih menunggu Bos.
 
 ### Persiapan kamera
 
 1. Jika tombol bertuliskan **Sambungkan simulator**, selesaikan sesi latihan. Di Proyek pilih **Buat proyek kamera asli**, konfirmasi penyalinan dan pilih folder di luar proyek lama. Data master kru dan NIK disalin ke proyek terpisah. Foto, presensi dan hasil uji tetap di proyek lama. Untuk proyek baru, biarkan kotak latihan kosong.
 2. Tutup EOS Utility termasuk launcher di tray, aplikasi webcam, Photos dan aplikasi lain yang memakai kamera. EOS Utility tidak perlu diinstal. Pakai satu EOS R50 standar, baterai cukup, lensa dan kartu memori siap. Mode foto P, satu jepretan, kualitas JPEG Large saja. Matikan koneksi nirkabel yang menghalangi USB.
 3. Atur aplikasi koneksi USB kamera ke impor foto/kendali jarak jauh, keluar dari menu, lalu hubungkan kabel USB-C **data** langsung ke laptop. Hindari mode webcam dan hub. Pastikan kamera muncul di Device Manager → Portable Devices. Tidak perlu mengganti driver.
-4. Di Foto → Kamera Live, sebelum memilih kru, pilih **USB Windows · tanpa SDK** dan klik **Uji Live View**. Tes menampilkan gambar pertama dan menutup koneksi. Tes ini tidak menjepret, menyimpan foto atau mencatat presensi.
+4. Di Foto → Kamera Live, sebelum memilih kru, pilih **USB Windows · tanpa SDK** dan klik **Uji Live View**. Setelah gambar pertama masuk, aplikasi mengukur aliran selama dua detik, menampilkan cuplikan dan menutup koneksi. Catat **fps** (jumlah frame baru yang diterima per detik) dan **KB/frame** (ukuran JPEG terakhir sebelum base64, 1 KB = 1.000 byte). Tes ini tidak menjepret, menyimpan foto atau mencatat presensi. **Uji simulator** hanya tersedia di proyek latihan dan hasilnya berlabel SIMULATOR.
 5. Pilih kru atau cari NIK dan tekan Enter. Pastikan nama benar. Tunggu gambar bergerak atau klik **Sambungkan kamera**. Jika EDSDK dan kamera mendukungnya, gunakan **Fokus sekarang** dan daftar ISO di panel kontrol. Atur fokus pada subjek lalu klik **Jepret · Spasi**. Untuk fokus manual, siapkan fokus lensa dan matikan Autofokus. Jangan menekan shutter kamera bersamaan.
 6. Tunggu unduhan JPEG resolusi penuh, periksa kedua desain dan NIK, lalu simpan. Bila perlu, ambil ulang sebelum menyimpan. Kamera diarahkan ke penyimpanan komputer selama sesi. Jangan mengandalkan salinan pada kartu. Akhiri sesi sebelum mencabut USB.
 
 Jika **NO_DEVICE**, periksa kabel, mode USB dan daya. Filter USB khusus Canon 04A9:330D (EOS R50, tidak mencakup R50 V). Jika **BUSY**, tutup aplikasi lain dan menu kamera. Jika **EVF_TIMEOUT** atau **TIMEOUT**, tunggu transfer berhenti lalu sambungkan ulang. Jika **WPD**, **USB_PROPERTIES**, **USB_COMMAND** atau **UNSUPPORTED** tetap muncul, catat kodenya dan versi Windows serta firmware. Jalur USB tersebut bisa terhalang driver. Pilih EDSDK resmi jika tersedia. Aplikasi tidak mengganti koneksi yang gagal dengan gambar simulasi.
+
+### Membaca hasil uji
+
+Pertahankan setelan resolusi jepret kamera. Aplikasi hanya memperkecil pratinjau Live View yang lebih lebar dari 960 piksel. Foto yang disimpan tetap berasal dari transfer JPEG kamera. Untuk mengecek kelancaran, gerakkan subjek di depan kamera, lalu periksa dimensi JPEG setelah satu jepretan uji. Angka fps pada panel mengukur penerimaan frame. Kecepatan tampilan juga dipengaruhi oleh beban PC. Lihat [bukti uji sintetis dan langkah uji perangkat](https://github.com/garulangit/tejo-idstudio/blob/v2.3-liveview/v2/docs/2.3/LIVEVIEW.md).
 
 ### Canon EDSDK opsional
 
@@ -68,12 +72,12 @@ Jika **NO_DEVICE**, periksa kabel, mode USB dan daya. Filter USB khusus Canon 04
 
 ### Verifikasi lapangan dan mode manual
 
-- [Checklist 20 sesi dan pemutusan USB](https://github.com/garulangit/tejo-idstudio/blob/v2.2-export-checklist/v2/docs/03-Kamera.md) masih harus dijalankan pada perangkat fisik. Gunakan data uji sebelum sesi produksi. Periksa detail wajah, dimensi JPEG, ambil ulang, cocokkan NIK, cek pemulihan setelah USB terputus dan pastikan tidak ada foto lintas sesi.
+- [Checklist 20 sesi dan pemutusan USB](https://github.com/garulangit/tejo-idstudio/blob/v2.3-liveview/v2/docs/03-Kamera.md) masih harus dijalankan pada perangkat fisik. Gunakan data uji sebelum sesi produksi. Periksa detail wajah, dimensi JPEG, ambil ulang, cocokkan NIK, cek pemulihan setelah USB terputus dan pastikan tidak ada foto lintas sesi.
 - Untuk JPEG yang sudah ada, pilih Foto Manual. Pemantauan folder EOS Utility tetap tersedia secara terpisah. Gunakan folder lokal khusus di luar proyek, pilih kru, lalu **Pantau folder EOS** sebelum menjepret. File awal diabaikan. Tunggu transfer stabil dan periksa identitas sebelum menyetujui setiap file.
 
 ## Pengembangan
 
-Gunakan Node 24, Python 3.12 x64 dan npm dari v2. Buat .venv dan aktifkan, jalankan npm ci, npm run setup, python -B tools/check_kit.py, npm run lint, npm test, npm run build. Gunakan npm run test:export untuk dialog ZIP atau npm run test:ui untuk seluruh alur dengan CHROMIUM menunjuk ke Chrome atau Chromium lokal untuk uji antarmuka. Pada desktop yang mendukung Electron jalankan npm start atau npm run e2e. Tanpa GUI, jalankan python studio.py dengan pesan JSON Lines dari main.cjs. Untuk beban sintetis buat sample/Batch sesuai [matriks](https://github.com/garulangit/tejo-idstudio/blob/v2.2-export-checklist/v2/docs/05-Penerimaan.md), jalankan npm run soak lalu python mixed.py.
+Gunakan Node 24, Python 3.12 x64 dan npm dari v2. Buat .venv dan aktifkan, jalankan npm ci, npm run setup, python -B tools/check_kit.py, npm run lint, npm test, npm run build. Gunakan npm run test:live untuk pengukuran Live View, npm run test:export untuk dialog ZIP atau npm run test:ui untuk seluruh alur dengan CHROMIUM menunjuk ke Chrome atau Chromium lokal untuk uji antarmuka. Pada desktop yang mendukung Electron jalankan npm start atau npm run e2e. Tanpa GUI, jalankan python studio.py dengan pesan JSON Lines dari main.cjs. Untuk beban sintetis buat sample/Batch sesuai [matriks](https://github.com/garulangit/tejo-idstudio/blob/v2.3-liveview/v2/docs/05-Penerimaan.md), jalankan npm run soak lalu python mixed.py.
 
 Di Windows gunakan PowerShell 7, VS 2022 Desktop C++, Windows SDK dan CMake. Jalankan `pwsh -File ./build.ps1` dari v2. Hasil ada di release. Build menyertakan bridge x64 dengan pemuatan dinamis EDSDK serta WPD. Untuk pengujian lokal dengan lisensi yang mengizinkan, atur CANON_SDK_ZIP ke ZIP resmi atau CANON_RUNTIME ke folder EDSDK_64/Dll lalu jalankan `pwsh -File ./build.ps1 -Canon`. Jangan membagikan hasil berisi SDK tanpa otorisasi. Build CI tidak menerima opsi tersebut.
 

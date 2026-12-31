@@ -11,7 +11,7 @@ import time
 import uuid
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from sdk_package import VERSION, runtime_status
 from tools.simulate import chart
@@ -117,6 +117,10 @@ def simulator(root):
     stream = None
     seq = 0
     commands = queue.Queue()
+    # Pola dasar hanya untuk EVF. Penanda bergerak menghasilkan JPEG baru setiap tick.
+    with Image.open(io.BytesIO(chart(0))) as im:
+        pattern = im.resize((480, 640))
+    next_preview = time.monotonic()
 
     def read():
         for line in sys.stdin:
@@ -130,20 +134,22 @@ def simulator(root):
 
     while True:
         try:
-            q = commands.get(timeout=0.25)
+            delay = max(0, next_preview - time.monotonic()) if stream else None
+            q = commands.get(timeout=delay)
         except queue.Empty:
-            if stream:
-                seq += 1
-                with Image.open(io.BytesIO(chart(seq))) as im:
-                    im.thumbnail((300, 400))
-                    buf = io.BytesIO()
-                    im.save(buf, "JPEG")
-                    send(
-                        type="frame",
-                        seq=seq,
-                        streamId=stream,
-                        jpegBase64=base64.b64encode(buf.getvalue()).decode(),
-                    )
+            next_preview = time.monotonic() + 0.033
+            seq += 1
+            preview = pattern.copy()
+            x = 40 + (seq * 7) % 380
+            ImageDraw.Draw(preview).rectangle((x, 565, x + 20, 578), fill="#13836A")
+            buf = io.BytesIO()
+            preview.save(buf, "JPEG", quality=70)
+            send(
+                type="frame",
+                seq=seq,
+                streamId=stream,
+                jpegBase64=base64.b64encode(buf.getvalue()).decode(),
+            )
             continue
         if q is None:
             return
@@ -222,6 +228,7 @@ class Camera:
         self.frame = ""
         self.stream = None
         self.seq = 0
+        self.received = 0
         self.thread = threading.Thread(target=self.reader, daemon=True)
         self.thread.start()
         try:
@@ -261,10 +268,18 @@ class Camera:
                         and obj["seq"] > self.seq
                     ):
                         data = base64.b64decode(obj["jpegBase64"], validate=True)
-                        with Image.open(io.BytesIO(data), formats=["JPEG"]) as im:
-                            if im.width * im.height > 16000000:
-                                raise problem("INVALID_JPEG")
-                            im.verify()
+                        if not 4 < len(data) <= 2_500_000 or not data.startswith(
+                            b"\xff\xd8\xff"
+                        ):
+                            raise problem("INVALID_JPEG")
+                        # Bridge membatasi dimensi tiap EVF. Sampel 1, 31, 61, ...
+                        # berdasarkan jumlah yang diterima, bukan seq dari perangkat.
+                        if self.received % 30 == 0:
+                            with Image.open(io.BytesIO(data), formats=["JPEG"]) as im:
+                                if im.width * im.height > 16_000_000:
+                                    raise problem("INVALID_JPEG")
+                                im.verify()
+                        self.received += 1
                         self.frame = obj["jpegBase64"]
                         self.seq = obj["seq"]
                         self.last_frame = time.monotonic()
@@ -290,6 +305,19 @@ class Camera:
                 self.ready.set()
             if not self.events.full():
                 self.events.put_nowait(None)
+
+    def measure_fps(self):
+        """Diagnostik tanpa sesi kru, hanya hitung event EVF baru selama 2 detik."""
+        start = time.monotonic()
+        initial = self.received
+        time.sleep(2)
+        count = self.received - initial
+        elapsed = time.monotonic() - start
+        if not self.stream:
+            raise problem(self.fault or "DISCONNECTED")
+        if not count:
+            raise problem("EVF_TIMEOUT")
+        return count / elapsed
 
     def latest(self):
         if not self.stream:

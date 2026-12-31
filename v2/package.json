@@ -1,6 +1,6 @@
 {
   "name": "tj-id-studio",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "main": "main.cjs",
   "private": true,
   "scripts": {
@@ -11,7 +11,8 @@
     "lint": "ruff check print_package.py test_export.py sdk_package.py test_sdk.py studio.py camera.py test_studio.py test_safety.py test_camera_real.py check_bridge.py mixed.py soak.py test_review.py render_soak.py",
     "integration": "python -m unittest test_studio",
     "soak": "python soak.py",
-    "test:ui": "node tools/ui/run.cjs && node tools/ui/run.cjs --export",
+    "test:ui": "node tools/ui/run.cjs && node tools/ui/run.cjs --export && npm run test:live",
+    "test:live": "node tools/ui/run.cjs --live",
     "test:export": "node tools/ui/run.cjs --export",
     "e2e": "npm run build && electron . --smoke",
     "package:win": "npm run build && electron-builder --win dir --x64 --publish never",

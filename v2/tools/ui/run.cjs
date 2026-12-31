@@ -1,4 +1,4 @@
-// Dari v2/. Hanya dialog OS diganti. Semua respons data berasal dari proses studio.py.
+// Dari v2/. Gunakan studio.py dengan dialog OS sintetis. Lihat live.cjs untuk transport pembanding.
 const { chromium } = require("playwright");
 const { spawn, execFileSync } = require("node:child_process");
 const { createInterface } = require("node:readline");
@@ -9,6 +9,7 @@ const fs = require("node:fs"),
 const assert = require("node:assert/strict");
 const before = process.argv.includes("--before");
 const out = process.env.TEJO_SHOTS;
+const testLive = process.argv.includes("--live");
 const testExport = process.argv.includes("--export");
 const sizes = [
   [1366, 768, 1],
@@ -232,6 +233,11 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     });
     await page.goto("http://127.0.0.1/index.html");
     await page.locator(".formats button").first().waitFor();
+    if (testLive) {
+      await require("./live.cjs")({ page, click, key, see, shot, timings });
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (testExport) {
       await require("./export.cjs")({
         page,
@@ -349,6 +355,7 @@ async function run(browser, [width, height, deviceScaleFactor]) {
   try {
     for (const size of sizes.filter(
       (s) =>
+        (!testLive || !!process.env.WIDTH_TEST || s[0] === 1366) &&
         (!process.env.WIDTH_TEST ||
           process.env.WIDTH_TEST.split(",").includes(String(s[0]))) &&
         (!process.env.SCALE_TEST || s[2] === +process.env.SCALE_TEST),

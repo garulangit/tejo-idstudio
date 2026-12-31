@@ -1,9 +1,18 @@
 """Uji isolasi proyek produksi dan jalur perangkat, tanpa kamera fisik."""
 
+import base64
+import io
+import json
+import queue
 import tempfile
+import threading
 import unittest
+from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
+
+from PIL import Image
 
 from camera import Camera
 from studio import Project, Worker
@@ -89,3 +98,80 @@ class DirectCameraTests(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "EVF_TIMEOUT"),
         ):
             camera.latest()
+
+
+class LiveViewTests(unittest.TestCase):
+    def read_frames(self, frames):
+        camera = Camera.__new__(Camera)
+        camera.events = queue.Queue(2)
+        camera.seq = camera.received = 0
+        camera.fault = None
+        camera.ready = threading.Event()
+        camera.stream = "live"
+        payload = b"".join(
+            json.dumps(
+                dict(v=1, type="frame", streamId=stream, seq=seq, jpegBase64=encoded)
+            ).encode()
+            + b"\n"
+            for stream, seq, encoded in frames
+        )
+        camera.proc = SimpleNamespace(stdout=io.BytesIO(payload))
+        camera.reader()
+        return camera
+
+    def test_sample_only_accepted_frames(self):
+        jpeg = base64.b64encode(Path("sample/Photos/000001.jpg").read_bytes()).decode()
+        frames = [
+            ("other", 1, "?"),
+            ("live", 4, jpeg),
+            ("live", 4, "?"),
+            ("live", 2, "?"),
+        ]
+        frames.extend(("live", i * 3, jpeg) for i in range(2, 62))
+        with patch("camera.Image.open", wraps=Image.open) as opened:
+            cam = self.read_frames(frames)
+        self.assertEqual((cam.received, cam.seq, cam.fault), (61, 183, None))
+        self.assertEqual(opened.call_count, 3)
+        self.assertEqual(cam.frame, jpeg)
+        self.assertIsNone(cam.events.get_nowait())  # EOF, tanpa event unduhan
+
+    def test_reject_invalid_first_and_periodic_sample(self):
+        jpeg = base64.b64encode(Path("sample/Photos/000001.jpg").read_bytes()).decode()
+        corrupt = base64.b64encode(b"\xff\xd8\xffbad-header").decode()
+        for count, data in [(0, corrupt), (30, corrupt), (1, "%%%%"), (1, "YWJjZGVm")]:
+            with self.subTest(count=count, data=data):
+                frames = [("live", i + 1, jpeg) for i in range(count)]
+                cam = self.read_frames(frames + [("live", count + 1, data)])
+                self.assertEqual((cam.received, cam.fault), (count, "INVALID_JPEG"))
+
+    def test_stalled_or_lost_stream_has_no_result(self):
+        cam = Camera.__new__(Camera)
+        cam.received, cam.stream, cam.fault = 1, "live", None
+        with patch("camera.time.sleep"):
+            with self.assertRaisesRegex(ValueError, "EVF_TIMEOUT"):
+                cam.measure_fps()
+            cam.stream = None
+            with self.assertRaisesRegex(ValueError, "DISCONNECTED"):
+                cam.measure_fps()
+
+    def test_simulator_diagnostic_isolated_and_measured(self):
+        worker = Worker()
+        with self.assertRaisesRegex(ValueError, "latihan"):
+            worker.call("checkCamera", dict(simulator=True))
+        with tempfile.TemporaryDirectory() as directory:
+            with closing(Project(Path(directory), "Kamera", False)) as worker.p:
+                with self.assertRaisesRegex(ValueError, "latihan"):
+                    worker.call("checkCamera", dict(simulator=True))
+            with closing(Project(Path(directory), "Latihan", True)) as worker.p:
+                result = worker.call("checkCamera", dict(simulator=True))
+                self.assertEqual(result["model"], "SIMULATOR")
+                self.assertGreaterEqual(result["fps"], 20)
+                data = base64.b64decode(result["frame"], validate=True)
+                self.assertEqual(len(data), result["frameBytes"])
+                with Image.open(io.BytesIO(data)) as im:
+                    im.load()
+                    self.assertEqual(im.size, (480, 640))
+                self.assertEqual(worker.p.state()["present"], 0)
+                self.assertIsNone(worker.camera)
+                self.assertFalse(worker.p.active)
+                self.assertFalse((worker.p.root / "foto").exists())

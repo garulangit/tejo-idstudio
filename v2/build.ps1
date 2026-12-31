@@ -18,13 +18,13 @@ if($Canon){$blocked=$blocked | Where-Object { $_.FullName -notin @("$((Resolve-P
 if ($blocked){throw "Konten tak diizinkan $($blocked.Name)"}
 Copy-Item README.md,QA.md $dir
 if ($Canon){ "This software is based in part on the work of the Independent JPEG Group." | Set-Content "$dir/ACKNOWLEDGMENTS.txt" }
-$zip='release/TJ-ID-Studio-v2.2-win-x64-portable.zip'
+$zip='release/TJ-ID-Studio-v2.3-win-x64-portable.zip'
 Compress-Archive -Path "$dir/*" -DestinationPath $zip -Force
 $tmp=Join-Path ([IO.Path]::GetTempPath()) ("TJ smoke "+[guid]::NewGuid())
 Expand-Archive $zip $tmp
 python check_bridge.py "$tmp/resources/worker/canon/bridge.exe" build/canon/Release/test_runtime.dll build/canon/Release/test_bridge.exe
 $exe=Get-Item "$tmp/Tejo Card Studio.exe"
-if ($exe.VersionInfo.ProductName -ne 'Tejo Card Studio' -or $exe.VersionInfo.ProductVersion -notlike '2.2.0*'){throw 'Metadata EXE salah'}
+if ($exe.VersionInfo.ProductName -ne 'Tejo Card Studio' -or $exe.VersionInfo.ProductVersion -notlike '2.3.0*'){throw 'Metadata EXE salah'}
 Add-Type -AssemblyName System.Drawing
 $icon=[System.Drawing.Icon]::ExtractAssociatedIcon($exe.FullName)
 if (!$icon){throw 'Ikon EXE tidak ada'}
