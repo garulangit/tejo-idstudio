@@ -264,7 +264,7 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     await page.goto("http://127.0.0.1/index.html");
     await page.locator(".formats button").first().waitFor();
     if (!before && !baseline)
-      assert.equal(await page.title(), "Tejo Card Studio · 2.4.0");
+      assert.equal(await page.title(), "Tejo Card Studio · 2.5.0");
     if (testLive) {
       await require("./live.cjs")({ page, click, key, see, shot, timings });
       assert.deepEqual(errors, []);

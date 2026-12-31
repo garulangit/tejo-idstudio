@@ -14,12 +14,14 @@ import sys
 import tempfile
 import time
 import uuid
+import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
 from openpyxl import load_workbook
 from PIL import Image, ImageOps
 
+import corrections
 import identity
 import print_package as package
 import sdk_package
@@ -264,6 +266,9 @@ class Project:
             name=self.name,
             sim=bool(self.sim),
             crew=crew,
+            owners=dict(self.q("select nik,n from employee")),
+            attended=[n for (n,) in self.q("select n from attendance")],
+            corrected=[n for (n,) in self.q("select distinct n from changes")],
             exported=[
                 n
                 for (n,) in self.q(
@@ -971,13 +976,74 @@ class Worker:
             need(not p.active, "Selesaikan sesi")
             d = a["d"]
             validate(d)
-            old, _ = p.get(d[0])
-            need(
-                (old is None and not a.get("original"))
-                or (old and old[0] == a.get("original") == d[0]),
-                "NIK sudah ada atau berubah. Gunakan Sunting pada kru yang tepat.",
+            if a.get("original"):
+                n = p.owner(a["original"])
+                need(
+                    n
+                    and n == a.get("uid")
+                    and p.get(a["original"])[0] == a.get("before"),
+                    "Kru berubah. Pilih ulang.",
+                )
+                result = corrections.apply(
+                    p, corrections.plan(p, {n: d}, validate), "Sunting", validate
+                )
+            else:
+                need(not p.owner(d[0]), "NIK sudah ada")
+                p.approve(d)
+        elif op in ("sheet", "recap"):
+            corrections.excel(p, a["file"], op == "recap")
+        elif op == "portrait":
+            row = p.q(
+                "select h from employee join revision on active=id where employee.n=? and revision.n=employee.n",
+                (a["uid"],),
+            ).fetchone()
+            result = thumb(p.original(row[0]), 240) if row else ""
+        elif op == "reviewChanges":
+            p.pending_changes = None
+            edits = corrections.read(p, a["file"])
+            changes = corrections.plan(p, edits, validate)
+            token = uid()
+            p.pending_changes = (token, changes)
+            result = dict(
+                token=token,
+                same=len(edits) - len(changes),
+                rows=[
+                    dict(uid=n, old=item[0], new=d) for n, (item, d) in changes.items()
+                ],
             )
-            p.approve(d, replace=True)
+        elif op == "applyChanges":
+            pending = getattr(p, "pending_changes", None)
+            need(pending and pending[0] == a["token"], "Tinjau ulang")
+            result = corrections.apply(p, pending[1], "Excel", validate)
+        elif op == "history":
+            result = corrections.history(p)
+        elif op == "undo":
+            result = corrections.undo(p, a["batch"], a.get("uid"), validate)
+        elif op == "originals":
+            need(
+                not p.sim and a.get("confirmed") is True and not p.active,
+                "Konfirmasi privasi foto produksi",
+            )
+            dst = Path(a["folder"]) / ("Foto-Asli-" + uid() + ".zip")
+            with tempfile.TemporaryDirectory(dir=dst.parent) as temp:
+                tmp = Path(temp) / "foto.zip"
+                with zipfile.ZipFile(tmp, "x") as archive:
+                    for nik, h in p.q(
+                        "select nik,h from employee e join revision r on e.active=r.id and e.n=r.n"
+                    ):
+                        if a["mode"] == "selected" and nik not in a["selection"]:
+                            continue
+                        data = p.original(h)
+                        with Image.open(
+                            io.BytesIO(data), formats=["JPEG", "PNG"]
+                        ) as im:
+                            im.verify()
+                            archive.writestr(
+                                nik + (".png" if im.format == "PNG" else ".jpg"), data
+                            )
+                    need(archive.namelist(), "Tidak ada foto")
+                tmp.rename(dst)
+            result = dst.name
         elif op == "manual":
             result = p.candidate(photo(Path(a["file"])))
         elif op == "preview":

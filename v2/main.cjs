@@ -93,6 +93,14 @@ async function run(event, op, args = {}) {
     a.source = await folder("Pilih cadangan");
     if (!a.source) return;
   }
+  if (op === "reviewChanges") {
+    a.file = (await dialog.showOpenDialog(win,{properties:["openFile"],filters:[{name:"Koreksi Massal",extensions:["xlsx"]}]})).filePaths[0];
+    if (!a.file) return;
+  }
+  if (op === "recap" || op === "sheet") {
+    a.file = (await dialog.showSaveDialog(win,{defaultPath:op==="sheet"?"Koreksi.xlsx":"Rekap.xlsx"})).filePath;
+    if (!a.file) return;
+  }
   if (op === "manual" || op === "inspect") {
     a.file = (
       await dialog.showOpenDialog(win, {
@@ -109,7 +117,7 @@ async function run(event, op, args = {}) {
     if (!a.file) return;
   }
   if (
-    ["create", "restore", "production", "watch", "backup", "export"].includes(
+    ["create", "restore", "production", "watch", "backup", "export", "originals"].includes(
       op,
     ) ||
     (op === "open" && !a.folder) ||
@@ -190,7 +198,7 @@ async function run(event, op, args = {}) {
     output = undefined;
     delete data.root;
   }
-  if (["backup", "export"].includes(op)) output = a.folder;
+  if (["backup", "export", "originals"].includes(op)) output = a.folder;
   if (data?.state) dirty = true;
   if (data?.state) {
     const s = data.state,

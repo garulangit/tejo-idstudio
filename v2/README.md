@@ -1,3 +1,7 @@
+# Tejo Card Studio 2.5.0 · Pengujian internal
+
+[Panduan koreksi dan migrasi](docs/2.5/CATATAN-RILIS.md) · [Uji lapangan](docs/2.5/LAPANGAN.md). Bukti versi terdahulu di bawah ini bersifat historis.
+
 # Tejo Card Studio 2.4.0
 
 Panduan operator · Windows x64 · Evaluasi internal

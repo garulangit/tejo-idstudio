@@ -36,5 +36,13 @@
   "cancelExport": true,
   "progress": true,
   "export": true,
-  "show": true
+  "show": true,
+  "sheet": true,
+  "recap": true,
+  "reviewChanges": true,
+  "applyChanges": true,
+  "history": true,
+  "undo": true,
+  "portrait": true,
+  "originals": true
 }

@@ -20,3 +20,4 @@ __pycache__/
 /sdk/
 /projects/
 /private/
+!/docs/2.5/*.png
