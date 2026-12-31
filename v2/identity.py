@@ -83,7 +83,10 @@ def version(root):
 
 def migrate(root, preview=False):
     root = Path(root).resolve()
-    require(version(root) == 2, "Skema bukan versi 2.4")
+    import layout
+
+    old = version(root)
+    require(old in (2, 3), "Skema bukan versi 2.4 atau 2.5")
     with (
         closing(sqlite3.connect(root / "lock.sqlite", timeout=0)) as lock,
         closing(sqlite3.connect(root / "studio.sqlite", timeout=0)) as db,
@@ -107,7 +110,7 @@ def migrate(root, preview=False):
             )
             size += path.stat().st_size
         required = size * 2 + 16777216
-        dest = root.with_name(root.name + "-v2.5")
+        dest = root.with_name(root.name + "-v2.6")
         require(not dest.exists(), "Salinan sudah ada. Buka folder " + str(dest))
         if preview:
             return dict(
@@ -153,12 +156,14 @@ def migrate(root, preview=False):
             with closing(sqlite3.connect(stage / "studio.sqlite")) as target:
                 target.execute("pragma trusted_schema=off")
                 target.execute("pragma foreign_keys=on")
-                upgrade(target)
+                if old == 2:
+                    upgrade(target)
+                layout.schema(target)
             for h in hashes:
                 require(
                     hashlib.sha256((stage / "foto" / h).read_bytes()).hexdigest() == h,
                     "Salinan rusak",
                 )
-            os.rename(backup, root.parent / ("Cadangan-2.4-" + uuid()))
+            os.rename(backup, root.parent / (f"Cadangan-2.{old + 2}-" + uuid()))
             os.rename(stage, dest)
             return dest

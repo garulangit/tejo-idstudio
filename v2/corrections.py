@@ -9,6 +9,7 @@ from pathlib import Path
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Protection
 
+import layout
 from identity import check, require, uuid
 
 FIELDS = ["NIK", "Nama", "Jabatan", "Operator", "Divisi", "Nama cetak"]
@@ -189,6 +190,7 @@ def apply(p, changes, source, validate):
                 ).fetchone()
                 k = uuid().replace("-", "")
                 p.q("insert into revision values(?,?,?,?,?)", (k, n, data, h, c))
+                layout.stamp(p, n, k)
                 p.q("insert into job(id,state) values(?,'Antre')", (k,))
             p.q("update employee set nik=?,d=?,active=? where n=?", (d[0], data, k, n))
             p.q(

@@ -23,6 +23,7 @@ from PIL import Image, ImageOps
 
 import corrections
 import identity
+import layout
 import print_package as package
 import sdk_package
 from camera import BRIDGE, Camera, detect, simulator
@@ -166,7 +167,7 @@ class Project:
         need(name or db.is_file(), "Pilih folder proyek TJ")
         if not name:
             need(
-                identity.version(self.root) == 3,
+                identity.version(self.root) == 4,
                 "Buka salinan migrasi atau periksa versi",
             )
         self.lock = sqlite3.connect(safe(self.root, "lock.sqlite"), timeout=0)
@@ -196,7 +197,7 @@ class Project:
             with self.db:
                 self.q("insert into project values(?,?,current_timestamp)", (name, sim))
         need(
-            self.q("pragma user_version").fetchone() == ((2,) if name else (3,)),
+            self.q("pragma user_version").fetchone() == ((2,) if name else (4,)),
             "Versi proyek tidak sesuai",
         )
         self.name, self.sim, _ = self.q("select * from project").fetchone()
@@ -217,6 +218,8 @@ class Project:
         """)
         if name:
             identity.upgrade(self.db)
+            layout.schema(self.db)
+        identity.check(self.q)
         self.project_id = self.q("select project from identity").fetchone()[0]
         for kind, spec in R.M["templates"].items():
             R.source(spec)
@@ -326,6 +329,7 @@ class Project:
                     "insert into revision values(?,?,?,?,?)",
                     (key, n, json.dumps(d), h, json.dumps(c)),
                 )
+                layout.stamp(self, n, key)
                 self.q("update employee set active=? where n=?", (key, n))
                 self.q("insert into job(id,state) values(?,'Antre')", (key,))
                 self.q("delete from inbox where h=?", (h,))
@@ -534,7 +538,18 @@ class Project:
         images = []
         ppi = []
         for j, kind in enumerate(("front", "board")):
-            doc, res = design(kind, self.active, b, c[j], True)
+            n = self.owner(self.active[0])
+            doc, res = layout.render(
+                self,
+                layout.load(self, layout.assigned(self, n)),
+                kind,
+                n,
+                self.active,
+                b,
+                c[j],
+                True,
+                design,
+            )
             ppi.append(res)
             with doc:
                 images.append(
@@ -601,22 +616,33 @@ class Project:
         if self.paused:
             return
         row = self.q(
-            "select r.id,r.d,h,c from revision r join employee e on e.active=r.id and e.n=r.n join job j on j.id=r.id where state='Antre' limit 1"
+            "select r.id,r.d,h,c,r.n from revision r join employee e on e.active=r.id and e.n=r.n join job j on j.id=r.id where state='Antre' limit 1"
         ).fetchone()
         if not row:
             return
-        k, d, h, c = row
+        k, d, h, c, n = row
         with self.db:
             self.q("update job set state='Merender' where id=?", (k,))
         proof = []
         state = "Siap cetak"
         try:
             b = self.original(h)
+            spec = layout.load(self, layout.revision(self, k))
             for j, t in enumerate(("front", "board")):
                 if t == "board" and not IMPACT.exists() and not self.sim:
                     state = "Board tertahan • Impact"
                     break
-                doc, ppi = design(t, json.loads(d), b, json.loads(c)[j], bool(self.sim))
+                doc, ppi = layout.render(
+                    self,
+                    spec,
+                    t,
+                    n,
+                    json.loads(d),
+                    b,
+                    json.loads(c)[j],
+                    bool(self.sim),
+                    design,
+                )
                 with doc:
                     if self.sim:
                         doc[0].insert_text((10, 20), "SIMULASI", color=(1, 0, 0))
@@ -764,6 +790,13 @@ class Project:
     def package_plan(self, mode, selection):
         chosen, total = self.export_plan(mode, selection)
         rows = []
+        versions = {layout.revision(self, k) for _, k in chosen}
+        need(len(versions) <= 1, "Pilih kru dengan satu versi template untuk ZIP")
+        for version in versions:
+            spec = layout.load(self, version)
+            if spec:
+                for asset in layout.assets(spec):
+                    layout.media(self, asset)
         for nik, k in chosen:
             record = self.q(
                 "select r.d,j.proof from revision r join job j on j.id=r.id where r.id=? and r.n=?",
@@ -836,7 +869,36 @@ class Project:
         with tempfile.TemporaryDirectory(dir=root) as work:
             tmp = Path(work) / "vendor.part"
             progress(0)
-            package.build_archive(tmp, rows, selected, progress)
+            spec = layout.load(self, layout.revision(self, chosen[0][1]))
+            if spec and (
+                "dupleks" in selected
+                or any(k.startswith("belakang-") for k in selected)
+            ):
+                if "dupleks" in selected:
+                    front, back = (spec["pages"][side] for side in ("front", "back"))
+                    need(
+                        all(abs(front[v] - back[v]) < 0.01 for v in ("w", "h")),
+                        "Ukuran dupleks berbeda",
+                    )
+                doc, ppi = layout.render(
+                    self, spec, "back", "", [""] * 6, None, None, False, design
+                )
+                with doc:
+                    need(ppi >= 300, "Resolusi belakang di bawah 300 ppi")
+                    package.build_archive(
+                        tmp,
+                        rows,
+                        selected,
+                        progress,
+                        doc.tobytes(deflate=True),
+                        spec["pages"],
+                    )
+            elif spec:
+                package.build_archive(
+                    tmp, rows, selected, progress, pages=spec["pages"]
+                )
+            else:
+                package.build_archive(tmp, rows, selected, progress)
             write(manifest, json.dumps(chosen).encode())
             try:
                 os.replace(tmp, dest)
@@ -869,7 +931,7 @@ def restore(src, parent):
         b = safe(src, rel).read_bytes()
         need(digest(b) == h, "Checksum cadangan salah")
         write(dst / rel, b)
-    if identity.version(dst) == 2:
+    if identity.version(dst) in (2, 3):
         dst = identity.migrate(dst)
     p = Project(dst)
     for (h,) in p.q(
@@ -936,7 +998,7 @@ class Worker:
             need(not p or not p.active, "Selesaikan sesi sebelum berpindah proyek")
             if p and op == "open" and Path(a["folder"]).resolve() == p.root:
                 return dict(root=str(p.root), state=p.state())
-            if op == "open" and identity.version(a["folder"]) == 2:
+            if op == "open" and identity.version(a["folder"]) in (2, 3):
                 if not a.get("consent"):
                     return dict(migration=identity.migrate(a["folder"], True))
                 a["folder"] = identity.migrate(a["folder"])
@@ -983,7 +1045,18 @@ class Worker:
             p.close()
             self.p = real
             return dict(root=str(real.root), state=real.state())
-        if op == "select":
+        if op in (
+            "library",
+            "importArt",
+            "readLayout",
+            "importLayout",
+            "exportLayout",
+            "saveLayout",
+            "layoutPreview",
+            "applyLayout",
+        ):
+            result = layout.command(p, op, a, design)
+        elif op == "select":
             result = p.select(a["n"], a["retake"], a.get("review") is True)
         elif op == "revision":
             result = p.revision(a["id"])

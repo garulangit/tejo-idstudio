@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as folder:
     base = Path(folder)
     src = base / "Lama"
     shutil.copytree(old, src)
-    target = base / "Lama-v2.5"
+    target = base / "Lama-v2.6"
 
     def blocked():
         try:
