@@ -97,3 +97,7 @@ Untuk memperbesar margin terhadap 20 fps, gunakan timer lokal Windows resolusi t
 ### 2.3 · Bukti untuk audit
 
 [Pengukuran dan tangkapan layar](docs/2.3/LIVEVIEW.md) memisahkan kecepatan penerimaan frame, pemuatan gambar di UI dan uji fisik yang masih NOT RUN. Perbarui panduan operator dan laporan QA dalam ZIP evaluasi. Periksa anotasi Actions pada SHA terakhir untuk angka bridge Windows serta checksum paket yang telah diunduh ulang. Keputusan logo dan signing tetap di tangan Bos.
+
+## 2.4 · Evaluasi lapangan dari main 047fd95d4e69706950154ecfde40b64642eead78
+
+Branch v2.4-production setelah merge PR #5. Tes baru membandingkan halaman dupleks dan PDF gabungan dengan PDF sumber pada 300 dpi. Kedua tes awal gagal. Penggabungan PyMuPDF menghilangkan Group/Transparency yang menggunakan profil DefaultCMYK templat. Isi halaman dan ukuran masih sama, namun perbedaan kanal RGB pada master belakang mencapai 28. Pertahankan grup dengan referensi profil ICC milik dokumen tujuan. Setelah perbaikan, dua tes lulus, 4/4 halaman dupleks dan 2/2 halaman gabungan sama persis dengan raster sumber. Tidak mengubah templat, QR, renderer, jepret atau transfer. Cetak dan pindai QR fisik NOT RUN.

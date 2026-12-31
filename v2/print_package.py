@@ -132,6 +132,23 @@ def instructions(count, selected):
     return "\r\n".join(lines) + "\r\n"
 
 
+def _append_page(target, source):
+    """Salin satu desain, termasuk grup transparansi CMYK templat bawaan."""
+    target.insert_pdf(source)
+    original, copied = source[0].xref, target[-1].xref
+    # insert_pdf menyalin Resources tetapi melewatkan Group pada halaman.
+    # Xref profil ICC harus merujuk ke salinan dalam dokumen tujuan.
+    if source.xref_get_key(original, "Group/S") != ("name", "/Transparency"):
+        return
+    profile = "Resources/ColorSpace/DefaultCMYK"
+    kind, ref = target.xref_get_key(copied, profile)
+    if kind != "xref" or source.xref_get_key(
+        original, "Group/CS"
+    ) != source.xref_get_key(original, profile):
+        raise ValueError("Profil warna templat PDF tidak sesuai.")
+    target.xref_set_key(copied, "Group", f"<</S/Transparency/CS {ref}>>")
+
+
 def build_archive(tmp, rows, selected, progress):
     names = filenames(rows, selected)
     with (
@@ -183,10 +200,10 @@ def build_archive(tmp, rows, selected, progress):
                 with ExitStack() as scope:
                     doc = add(kind, i, data, group is not None or both, scope)
                     if group is not None:
-                        group.insert_pdf(doc)
+                        _append_page(group, doc)
                     if both:
-                        duplex.insert_pdf(doc)
-                        duplex.insert_pdf(master)
+                        _append_page(duplex, doc)
+                        _append_page(duplex, master)
 
         for key, doc in combined.items():
             if len(doc) != len(rows) * (2 if key == "dupleks" else 1):
