@@ -38,7 +38,7 @@ with TemporaryDirectory() as tmp:
     finally:
         c.close()
     assert p.state()["present"] == 450
-    assert dict(p.q("select n,h from revision")) == expected
+    assert dict(p.q("select nik,h from revision join employee using(n)")) == expected
     assert len(expected) == 600 and len(set(expected.values())) == 600
     for h in expected.values():
         p.original(h)

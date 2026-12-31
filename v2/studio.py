@@ -20,6 +20,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 from PIL import Image, ImageOps
 
+import identity
 import print_package as package
 import sdk_package
 from camera import BRIDGE, Camera, detect, simulator
@@ -161,6 +162,11 @@ class Project:
             self.root.mkdir()
         db = safe(self.root, "studio.sqlite")
         need(name or db.is_file(), "Pilih folder proyek TJ")
+        if not name:
+            need(
+                identity.version(self.root) == 3,
+                "Buka salinan migrasi atau periksa versi",
+            )
         self.lock = sqlite3.connect(safe(self.root, "lock.sqlite"), timeout=0)
         try:
             self.lock.execute("begin exclusive")
@@ -188,7 +194,7 @@ class Project:
             with self.db:
                 self.q("insert into project values(?,?,current_timestamp)", (name, sim))
         need(
-            self.q("pragma user_version").fetchone() == (2,),
+            self.q("pragma user_version").fetchone() == ((2,) if name else (3,)),
             "Versi proyek tidak sesuai",
         )
         self.name, self.sim, _ = self.q("select * from project").fetchone()
@@ -207,6 +213,9 @@ class Project:
         update session set state='terputus' where state='aktif';
         update job set state='Antre' where state='Merender';
         """)
+        if name:
+            identity.upgrade(self.db)
+        self.project_id = self.q("select project from identity").fetchone()[0]
         for kind, spec in R.M["templates"].items():
             R.source(spec)
             self.q(
@@ -248,7 +257,7 @@ class Project:
         crew = [
             [json.loads(d), s or "Belum foto", a]
             for d, s, a in self.q(
-                "select d,state,active from employee left join job on active=id order by n"
+                "select d,state,active from employee left join job on active=id order by nik"
             )
         ]
         return dict(
@@ -258,7 +267,7 @@ class Project:
             exported=[
                 n
                 for (n,) in self.q(
-                    "select n from employee join job on active=id where exported=1 and state='Siap cetak'"
+                    "select nik from employee join job on active=id where exported=1 and state='Siap cetak'"
                 )
             ],
             saved=self.q("select saved from project").fetchone()[0],
@@ -267,14 +276,19 @@ class Project:
             paused=self.paused,
         )
 
+    def owner(self, nik):
+        row = self.q("select n from employee where nik=?", (nik,)).fetchone()
+        return row[0] if row else None
+
     def get(self, n):
-        r = self.q("select d,active from employee where n=?", (n,)).fetchone()
+        r = self.q("select d,active from employee where nik=?", (n,)).fetchone()
         return (json.loads(r[0]), r[1]) if r else (None, None)
 
     def approve(self, d, b=None, c=DEFAULT, replace=False):
         validate(d)
         n = d[0]
         old, k = self.get(n)
+        n = self.owner(n) or identity.uuid()
         need(not old or old == d or replace, "Konflik data kru")
         if k:
             h0, c0 = self.q(
@@ -297,8 +311,8 @@ class Project:
             self.original(h)
         with self.db:
             self.q(
-                "insert into employee(n,d) values(?,?) on conflict(n) do update set d=excluded.d",
-                (n, json.dumps(d)),
+                "insert into employee(n,d,nik) values(?,?,?) on conflict(n) do update set d=excluded.d",
+                (n, json.dumps(d), d[0]),
             )
             if b:
                 key = uid()
@@ -379,7 +393,8 @@ class Project:
                     item.update(path=p, root=root, h=h, thumb=thumb(b))
                     need(
                         not self.q(
-                            "select 1 from asset where h=? and n<>?", (h, n)
+                            "select 1 from asset where h=? and n<>?",
+                            (h, self.owner(n) or ""),
                         ).fetchone(),
                         "Foto milik NIK lain",
                     )
@@ -460,6 +475,7 @@ class Project:
     def select(self, n, retake=False, review=False):
         d, k = self.get(n)
         need(d and not self.active and (not k or retake), "Periksa pilihan kru")
+        n = self.owner(n)
         self.thumbs = []
         self.active = d
         self.session = str(uuid.uuid4())
@@ -496,7 +512,8 @@ class Project:
     def revision(self, key):
         need(self.active, "Pilih kru")
         row = self.q(
-            "select h,c from revision where n=? and id=?", (self.active[0], key)
+            "select h,c from revision where n=? and id=?",
+            (self.owner(self.active[0]), key),
         ).fetchone()
         need(row, "Revisi bukan milik kru aktif")
         return self.candidate(self.original(row[0]), json.loads(row[1]))
@@ -531,7 +548,7 @@ class Project:
                 key
                 for (key,) in self.q(
                     "select id from revision where n=? order by rowid",
-                    (self.active[0],),
+                    (self.owner(self.active[0]),),
                 )
             ],
             ppi=ppi,
@@ -546,7 +563,8 @@ class Project:
         else:
             with self.db:
                 self.q(
-                    "insert into audit(event,n) values('batal',?)", (self.active[0],)
+                    "insert into audit(event,n) values('batal',?)",
+                    (self.owner(self.active[0]),),
                 )
         with self.db:
             self.q(
@@ -691,7 +709,9 @@ class Project:
         with contextlib.closing(sqlite3.connect(dst / "studio.sqlite")) as db:
             self.db.backup(db)
         files = {"studio.sqlite": digest((dst / "studio.sqlite").read_bytes())}
-        for (h,) in self.q("select h from asset union select h from inbox"):
+        for (h,) in self.q(
+            "select h from asset union select h from inbox union select h from capture union select h from transfer"
+        ):
             rel = "foto/" + h
             write(dst / rel, self.original(h))
             files[rel] = h
@@ -708,7 +728,7 @@ class Project:
         )
         records = list(
             self.q(
-                "select n,active,proof,exported,state from employee left join job on active=id order by n"
+                "select nik,active,proof,exported,state from employee left join job on active=id order by nik"
             )
         )
         chosen = [
@@ -730,7 +750,7 @@ class Project:
         for nik, k in chosen:
             record = self.q(
                 "select r.d,j.proof from revision r join job j on j.id=r.id where r.id=? and r.n=?",
-                (k, nik),
+                (k, self.owner(nik)),
             ).fetchone()
             need(record, "Identitas revisi berbeda")
             d, proof = map(json.loads, record)
@@ -829,8 +849,12 @@ def restore(src, parent):
         b = safe(src, rel).read_bytes()
         need(digest(b) == h, "Checksum cadangan salah")
         write(dst / rel, b)
+    if identity.version(dst) == 2:
+        dst = identity.migrate(dst)
     p = Project(dst)
-    for (h,) in p.q("select h from asset union select h from inbox"):
+    for (h,) in p.q(
+        "select h from asset union select h from inbox union select h from capture union select h from transfer"
+    ):
         p.original(h)
     return p
 
@@ -874,9 +898,7 @@ class Worker:
             # Uji Live View tetap fisik. Simulator hanya atas permintaan di latihan.
             sim = a.get("simulator") is True
             need(not sim or (p and p.sim), "Uji simulator hanya untuk proyek latihan.")
-            with contextlib.closing(
-                Camera(sim, a.get("backend", "usb"))
-            ) as diagnostic:
+            with contextlib.closing(Camera(sim, a.get("backend", "usb"))) as diagnostic:
                 fps = diagnostic.measure_fps()
                 frame = diagnostic.latest()
                 return dict(
@@ -894,6 +916,10 @@ class Worker:
             need(not p or not p.active, "Selesaikan sesi sebelum berpindah proyek")
             if p and op == "open" and Path(a["folder"]).resolve() == p.root:
                 return dict(root=str(p.root), state=p.state())
+            if op == "open" and identity.version(a["folder"]) == 2:
+                if not a.get("consent"):
+                    return dict(migration=identity.migrate(a["folder"], True))
+                a["folder"] = identity.migrate(a["folder"])
             new_project = (
                 restore(a["source"], a["folder"])
                 if op == "restore"
@@ -917,7 +943,7 @@ class Worker:
                 "Pilih folder di luar proyek simulasi",
             )
             crew = [
-                json.loads(row[0]) for row in p.q("select d from employee order by n")
+                json.loads(row[0]) for row in p.q("select d from employee order by nik")
             ]
             for d in crew:
                 validate(d)
@@ -925,8 +951,8 @@ class Worker:
             try:
                 with real.db:
                     real.db.executemany(
-                        "insert into employee(n,d) values(?,?)",
-                        [(d[0], json.dumps(d)) for d in crew],
+                        "insert into employee(n,d,nik) values(?,?,?)",
+                        [(identity.uuid(), json.dumps(d), d[0]) for d in crew],
                     )
                 self.stop()
                 if p.active:

@@ -58,6 +58,7 @@ async function run(event, op, args = {}) {
   }
   delete a.file;
   delete a.source;
+  delete a.consent;
   delete a.folder;
   if (op === "info")
     return {
@@ -157,6 +158,12 @@ async function run(event, op, args = {}) {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   } else data = await rpc(op, a);
+  if (op === "open" && data?.migration) {
+    const {count, photos, dest, mb} = data.migration;
+    const answer = await dialog.showMessageBox(win, {type:"question",buttons:["Batal","Buat salinan"],defaultId:0,cancelId:0,message:"Migrasi proyek v2.4",detail: `${count} kru • ${photos} foto • perlu sekitar ${mb} MB\nSalinan kerja: ${dest}\nCadangan disimpan di samping proyek asli.`});
+    if (answer.response !== 1) return;
+    data = await rpc(op, {...a, consent:true});
+  }
   if (op === "scan") lastScan = data;
   if (
     ["watch", "connect", "open", "restore", "create", "production"].includes(op)

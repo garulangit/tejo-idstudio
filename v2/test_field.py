@@ -81,12 +81,12 @@ class FieldTests(unittest.TestCase):
             self.assertEqual(len(state["crew"]), 10)
             self.assertCountEqual(
                 reopened.q(
-                    "select n,h from session s join capture c on s.id=c.session where s.state='simpan'"
+                    "select nik,h from session s join employee using(n) join capture c on s.id=c.session where s.state='simpan'"
                 ),
                 hashes.items(),
             )
             self.assertCountEqual(
-                reopened.q("select n,h from revision"), hashes.items()
+                reopened.q("select nik,h from revision join employee using(n)"), hashes.items()
             )
             self.assertEqual(
                 reopened.q("select count(*) from artifact").fetchone()[0], 20

@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory() as tmp:
         # reimport processes existing rows first
         assert len(p.state()["crew"]) == end and not p.state()["present"]
         assert p.q("select count(*) from revision").fetchone()[0] == end
-        for n, h in p.q("select n,h from revision"):
+        for n, h in p.q("select nik,h from revision join employee using(n)"):
             assert hashlib.sha256(Path(f"sample/Batch/TEST_{n}.JPG").read_bytes()).hexdigest() == h
             p.original(h)
         print(end, "OK", time.monotonic() - start, flush=True)
