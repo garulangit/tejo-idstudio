@@ -93,6 +93,8 @@ async function run(browser, [width, height, deviceScaleFactor]) {
         : "sample/Dummy_600_Karyawan.xlsx";
       if (a.merge) a.folder = "sample";
     }
+    if (["sheet", "reviewChanges"].includes(op))
+      a.file = path.join(scratch, "Koreksi.xlsx");
     if (op === "manual") a.file = "sample/Photos/000002.jpg";
     if (op === "unwatch") op = "watch";
     const start = performance.now();
@@ -302,6 +304,44 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     await page.getByLabel("Nama proyek").fill("Koridor Malioboro");
     await page.getByRole("checkbox", { name: /latihan/i }).check();
     await click(/Buat proyek dan pilih folder/i);
+    if (process.argv.includes("--identity")) {
+      await click("Tambah kru");
+      for (const [i, field] of ["000007", "Rini", "Pramudi", "AMI"].entries())
+        await page.locator("#field" + i).fill(field);
+      await click("Simpan data");
+      await see("000007");
+      await click("Koreksi Massal");
+      await click("Unduh Excel");
+      await see(/Tersimpan/);
+      const change = (value) =>
+        execFileSync(process.env.TEJO_PYTHON || "python", [
+          "-c",
+          "import openpyxl,sys; p=sys.argv[1]; b=openpyxl.load_workbook(p); b.active['F2']=sys.argv[2]; b.save(p)",
+          path.join(scratch, "Koreksi.xlsx"),
+          value,
+        ]);
+      change("NIK salah");
+      await click("Impor dan validasi");
+      await see(/1 konflik/);
+      await shot("konflik");
+      change("000008");
+      await click("Impor dan validasi");
+      await see(/1 berubah/);
+      await shot("koreksi");
+      await click("Terapkan");
+      await click("Lanjutkan");
+      await see(/1 perubahan/);
+      await click("Riwayat Koreksi");
+      await see("Urungkan satu");
+      await shot("riwayat");
+      await click("Urungkan satu");
+      await click("Lanjutkan");
+      await see(/1 perubahan/);
+      await click("Kembali");
+      await see("000007");
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (before) {
       await click("Muat data kru");
       await click(/Proses semua valid.*600/);

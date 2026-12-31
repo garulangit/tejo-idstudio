@@ -192,7 +192,11 @@ export class ExportPanel extends View {
     } catch {
       /* Tetap gunakan PDF ketika preferensi tidak dapat dibaca. */
     }
-    if(this.preset) this.outputs=this.preset==="paket"?["idcard-jpg","idboard-jpg","belakang-jpg"]:[this.preset+"-jpg"];
+    if (this.preset)
+      this.outputs =
+        this.preset === "paket"
+          ? ["idcard-jpg", "idboard-jpg", "belakang-jpg"]
+          : [this.preset + "-jpg"];
     dialog.showModal();
   }
   async submit(dialog: HTMLDialogElement) {
@@ -200,7 +204,8 @@ export class ExportPanel extends View {
     dialog.close();
     if (await this.u.send(this.plan, this.outputs)) {
       try {
-        if(!this.preset) localStorage.setItem(this.storage, JSON.stringify(this.outputs));
+        if (!this.preset)
+          localStorage.setItem(this.storage, JSON.stringify(this.outputs));
       } catch {
         this.u.notice += " · Pilihan format tidak tersimpan.";
       }

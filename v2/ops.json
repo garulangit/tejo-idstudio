@@ -44,5 +44,6 @@
   "history": true,
   "undo": true,
   "portrait": true,
-  "originals": true
+  "originals": true,
+  "issues": true
 }

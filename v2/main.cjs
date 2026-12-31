@@ -94,11 +94,25 @@ async function run(event, op, args = {}) {
     if (!a.source) return;
   }
   if (op === "reviewChanges") {
-    a.file = (await dialog.showOpenDialog(win,{properties:["openFile"],filters:[{name:"Koreksi Massal",extensions:["xlsx"]}]})).filePaths[0];
+    a.file = (
+      await dialog.showOpenDialog(win, {
+        properties: ["openFile"],
+        filters: [{ name: "Koreksi Massal", extensions: ["xlsx"] }],
+      })
+    ).filePaths[0];
     if (!a.file) return;
   }
-  if (op === "recap" || op === "sheet") {
-    a.file = (await dialog.showSaveDialog(win,{defaultPath:op==="sheet"?"Koreksi.xlsx":"Rekap.xlsx"})).filePath;
+  if (op === "issues" || op === "recap" || op === "sheet") {
+    a.file = (
+      await dialog.showSaveDialog(win, {
+        defaultPath:
+          op === "issues"
+            ? "Konflik.xlsx"
+            : op === "sheet"
+              ? "Koreksi.xlsx"
+              : "Rekap.xlsx",
+      })
+    ).filePath;
     if (!a.file) return;
   }
   if (op === "manual" || op === "inspect") {
@@ -117,9 +131,15 @@ async function run(event, op, args = {}) {
     if (!a.file) return;
   }
   if (
-    ["create", "restore", "production", "watch", "backup", "export", "originals"].includes(
-      op,
-    ) ||
+    [
+      "create",
+      "restore",
+      "production",
+      "watch",
+      "backup",
+      "export",
+      "originals",
+    ].includes(op) ||
     (op === "open" && !a.folder) ||
     (op === "inspect" && a.merge)
   ) {
@@ -167,10 +187,17 @@ async function run(event, op, args = {}) {
     }
   } else data = await rpc(op, a);
   if (op === "open" && data?.migration) {
-    const {count, photos, dest, mb} = data.migration;
-    const answer = await dialog.showMessageBox(win, {type:"question",buttons:["Batal","Buat salinan"],defaultId:0,cancelId:0,message:"Migrasi proyek v2.4",detail: `${count} kru • ${photos} foto • perlu sekitar ${mb} MB\nSalinan kerja: ${dest}\nCadangan disimpan di samping proyek asli.`});
+    const { count, photos, dest, mb } = data.migration;
+    const answer = await dialog.showMessageBox(win, {
+      type: "question",
+      buttons: ["Batal", "Buat salinan"],
+      defaultId: 0,
+      cancelId: 0,
+      message: "Migrasi proyek v2.4",
+      detail: `${count} kru • ${photos} foto • perlu sekitar ${mb} MB\nSalinan kerja: ${dest}\nCadangan disimpan di samping proyek asli.`,
+    });
     if (answer.response !== 1) return;
-    data = await rpc(op, {...a, consent:true});
+    data = await rpc(op, { ...a, consent: true });
   }
   if (op === "scan") lastScan = data;
   if (
@@ -313,6 +340,11 @@ app
         if (i === 99) throw Error("UI gagal");
         await new Promise((r) => setTimeout(r, 150));
       }
+      const exposed = await win.webContents.executeJavaScript(
+        "Object.keys(window.tj)",
+      );
+      if (Object.keys(require("./ops.json")).some((k) => !exposed.includes(k)))
+        throw Error("Perintah desktop tidak lengkap");
       if (app.isPackaged && !(await rpc("info")).canon)
         throw Error("Bridge Canon hilang");
       if (
@@ -373,6 +405,11 @@ app
         throw Error("Riwayat gagal");
       await rpc("revision", { id: review.result.history[0] });
       await rpc("finish");
+      const sheet = path.join(temp, "Koreksi.xlsx");
+      await rpc("sheet", { file: sheet });
+      const checked = await rpc("reviewChanges", { file: sheet });
+      if (checked.result.same !== 1 || checked.result.rows.length)
+        throw Error("Snapshot Excel salah");
       console.log("PASS desktop");
       app.exit(0);
     }

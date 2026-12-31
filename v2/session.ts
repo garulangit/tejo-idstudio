@@ -6,9 +6,9 @@ type State = {
   name: string;
   sim: boolean;
   crew: Crew[];
-  owners: Record<string,string>;
-  attended:string[];
-  corrected:string[];
+  owners: Record<string, string>;
+  attended: string[];
+  corrected: string[];
   exported: string[];
   present: number;
   inbox: string[];
@@ -356,7 +356,9 @@ export class Session {
       op === "create" ? { name: this.name.trim(), sim: this.sim } : {},
     );
     if (!r?.state) return;
-    this.reviewBatch = null; this.log = []; this.mass=false;
+    this.reviewBatch = null;
+    this.log = [];
+    this.mass = false;
     this.location = r.location || r.root;
     this.rows = [];
     this.batch =
@@ -421,19 +423,26 @@ export class Session {
     const matches = all.filter(
       (c) =>
         !this.filter ||
-        (this.filter === "hadir" ? this.s?.attended.includes(this.s.owners[c[0][0]]) :
-         this.filter === "absen" ? !this.s?.attended.includes(this.s.owners[c[0][0]]) :
-         this.filter === "koreksi" ? this.s?.corrected.includes(this.s.owners[c[0][0]]) :
-         this.filter === "masalah"
-          ? this.problem(c)
-          : this.filter === "disetujui"
-            ? !!c[2]
-            : this.status(c) === this.filter),
+        (this.filter === "hadir"
+          ? this.s?.attended.includes(this.s.owners[c[0][0]])
+          : this.filter === "absen"
+            ? !this.s?.attended.includes(this.s.owners[c[0][0]])
+            : this.filter === "koreksi"
+              ? this.s?.corrected.includes(this.s.owners[c[0][0]])
+              : this.filter === "masalah"
+                ? this.problem(c)
+                : this.filter === "disetujui"
+                  ? !!c[2]
+                  : this.status(c) === this.filter),
     );
     const exact = matches.filter(([d]) => d[0].toLowerCase() === q);
     return exact.length
       ? exact
-      : matches.filter(([d]) => d.join(" ").toLowerCase().includes(q) || this.s?.owners[d[0]]?.includes(q));
+      : matches.filter(
+          ([d]) =>
+            d.join(" ").toLowerCase().includes(q) ||
+            this.s?.owners[d[0]]?.includes(q),
+        );
   }
   zone = inject(NgZone);
   constructor() {
@@ -755,8 +764,25 @@ export class Session {
       this.focus("field" + missing);
       return;
     }
-    if (this.original && !await this.ask("Simpan perubahan " + this.before.join(" · ") + " → " + this.edit.join(" · ") + "?")) return;
-    if (await this.call("edit", { d: this.edit, original: this.original, uid:this.editUid,before:this.before })) {
+    if (
+      this.original &&
+      !(await this.ask(
+        "Simpan perubahan " +
+          this.before.join(" · ") +
+          " → " +
+          this.edit.join(" · ") +
+          "?",
+      ))
+    )
+      return;
+    if (
+      await this.call("edit", {
+        d: this.edit,
+        original: this.original,
+        uid: this.editUid,
+        before: this.before,
+      })
+    ) {
       this.resetSelection();
       this.edit = [];
       this.notice = "Kru tersimpan";
@@ -794,39 +820,90 @@ export class Session {
     }
   }
 
-  before:string[]=[];
-  editUid="";
-  portrait="";
-  mass=false;
-  reviewBatch:any=null;
-  log:any[]=[];
-  resetSelection(){
-    this.selection=[]; this.rows=[]; this.reviewBatch=null; this.log=[]; this.portrait="";
+  before: string[] = [];
+  editUid = "";
+  portrait = "";
+  mass = false;
+  compareQuery = "";
+  compareUid = "";
+  get comparisons() {
+    const q = this.compareQuery.trim().toLowerCase();
+    return (this.reviewBatch?.rows || this.log).filter((row: any) =>
+      [row.uid, ...row.old, ...row.new].join(" ").toLowerCase().includes(q),
+    );
   }
-  async comparePhoto(uid:string){
-    this.portrait="";
-    const r=await this.call("portrait",{uid});
-    if(r?.result) this.portrait="data:image/jpeg;base64,"+r.result;
+  reviewBatch: any = null;
+  log: any[] = [];
+  resetSelection() {
+    this.selection = [];
+    this.rows = [];
+    this.reviewBatch = null;
+    this.log = [];
+    this.portrait = "";
+    this.compareQuery = "";
   }
-  async manage(op:"sheet"|"recap"|"reviewChanges"|"applyChanges"|"history"|"undo"|"originals",batch="",uid=""){
-    if (op==="originals" && !await this.ask("ZIP pribadi berisi foto asli tanpa crop. Jangan kirim ke percetakan. Lanjutkan untuk "+(this.scope==="selected"?"pilihan":"semua foto")+"?")) return;
-    if ((op==="applyChanges"||op==="undo") && !await this.ask("Buat cadangan dan "+(op==="undo"?"urungkan koreksi":"terapkan seluruh perubahan")+"?")) return;
-    if(op==="reviewChanges" || op==="history") this.resetSelection();
-    const r=await this.call(op,{batch,uid,token:this.reviewBatch?.token,confirmed:true,mode:this.scope,selection:this.selection});
-    if(!r)return;
-    if(op==="reviewChanges") this.reviewBatch=r.result;
-    else if(op==="history") this.log=r.result;
-    else if(op==="applyChanges"||op==="undo"){
-      this.resetSelection(); this.notice=r.result.count+" perubahan • "+r.result.backup;
-    } else this.notice="Tersimpan "+(r.result||"");
+  async comparePhoto(uid: string) {
+    this.portrait = "";
+    const r = await this.call("portrait", { uid });
+    this.compareUid = uid;
+    if (r?.result) this.portrait = "data:image/jpeg;base64," + r.result;
+  }
+  async manage(
+    op:
+      | "issues"
+      | "sheet"
+      | "recap"
+      | "reviewChanges"
+      | "applyChanges"
+      | "history"
+      | "undo"
+      | "originals",
+    batch = "",
+    uid = "",
+  ) {
+    if (
+      op === "originals" &&
+      !(await this.ask(
+        "ZIP pribadi berisi foto asli tanpa crop. Jangan kirim ke percetakan. Lanjutkan untuk " +
+          (this.scope === "selected" ? "pilihan" : "semua foto") +
+          "?",
+      ))
+    )
+      return;
+    if (
+      (op === "applyChanges" || op === "undo") &&
+      !(await this.ask(
+        "Buat cadangan dan " +
+          (op === "undo" ? "urungkan koreksi" : "terapkan seluruh perubahan") +
+          "?",
+      ))
+    )
+      return;
+    if (op === "reviewChanges" || op === "history") this.resetSelection();
+    const r = await this.call(op, {
+      batch,
+      uid,
+      report: true,
+      token: this.reviewBatch?.token,
+      confirmed: true,
+      mode: this.scope,
+      selection: this.selection,
+    });
+    if (!r) return;
+    if (op === "reviewChanges") this.reviewBatch = r.result;
+    else if (op === "history") this.log = r.result;
+    else if (op === "applyChanges" || op === "undo") {
+      this.resetSelection();
+      this.notice = r.result.count + " perubahan • " + r.result.backup;
+    } else this.notice = "Tersimpan " + (r.result || "");
   }
   startEdit(c?: Crew) {
     this.original = c?.[0][0] || "";
     this.edit = c ? c[0].slice() : ["", "", "", "", "", ""];
-    this.before=this.edit.slice();
-    this.editUid=this.s?.owners[this.original]||"";
-    this.portrait="";
-    if(c?.[2]) void this.comparePhoto(this.editUid);
+    this.before = this.edit.slice();
+    this.editUid = this.s?.owners[this.original] || "";
+    this.portrait = "";
+    if (c?.[2]) void this.comparePhoto(this.editUid);
     this.focus(this.original ? "field1" : "field0");
   }
   async key(e: KeyboardEvent) {

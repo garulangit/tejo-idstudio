@@ -57,3 +57,10 @@ Dari v2 dengan lingkungan pengembangan aktif, jalankan `python -B tools/check_ki
 1. Uji laptop Windows bersih secara offline, skala 100%, 125% dan 150%, keyboard, pembaca layar, pemilih berkas, resize dan penutupan saat transfer. Pakai cadangan terpisah dan data sintetis. Periksa folder hasil, presensi dan NIK setelah memulihkan.
 2. Uji EOS R50, kabel USB, driver WPD, EOS Utility secara terpisah dan EDSDK resmi bila tersedia. Ikuti [20 sesi dan pemulihan](https://github.com/garulangit/tejo-idstudio/blob/v2.1-ui-ux/v2/docs/03-Kamera.md). Impor ZIP resmi 13.20.10 sudah diperiksa lokal. Pemuatan DLL resmi di Windows dan sesi perangkat fisik belum diuji.
 3. Verifikasi Impact reguler berlisensi, kualitas wajah, ukuran, cetak bolak-balik dan QR pada mesin tujuan. Setujui hasil fisik sebelum batch produksi. Batasi akses ke folder proyek dan cadangan karena aplikasi tidak mengenkripsi data sendiri.
+
+## Audit 2.5
+- Basis 2bf82e1a0f0b8ee5ed6204c1dc2c77d3a3d59616. Jalankan tools/legacy_fixture.py dengan PYTHONPATH menunjuk arsip v2 basis, lalu PYTHONPATH=. python tools/verify_legacy.py pada direktori acuan yang sama. Manifest di luar proyek. Dua jalur lokal lulus, masing-masing 12 UID unik, 11 hash termasuk retake, 10 foto, 2 kosong, 20 PDF simulasi, swap, restart dan restore. Uji lock, WAL, aset hilang, kegagalan salin dan publikasi memakai salinan sementara.
+- Risiko tinggi. Revisi koreksi pertama memakai ID dengan tanda hubung yang ditolak jalur render. Diperbaiki di 2fe5486. Uji nama folder dan render ulang pada kedua jalur lulus.
+- KIT.sha256 mengunci MULAI.md dan .gitignore. Keduanya dipulihkan di 2fe5486. Panduan baru terpisah di docs/2.5. KIT asli dipertahankan.
+- Audit IPC menemukan daftar perintah preload desktop belum mengikuti ops.json. Pemeriksaan smoke sekarang membandingkan API desktop dan menguji unduh/baca Excel dengan worker paket.
+- Skenario Chromium dengan worker lokal mencakup penolakan konflik, validasi, penerapan dan undo dari UI. Bukti terang dan gelap di docs/2.5. Tidak ada penilaian DPI Windows fisik.

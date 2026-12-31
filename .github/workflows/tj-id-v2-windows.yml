@@ -49,6 +49,7 @@ jobs:
         name: Alur operator Playwright
         run: |
           set -o pipefail
+          CHROMIUM=/usr/bin/google-chrome WIDTH_TEST=1366 node tools/ui/run.cjs --identity
           CHROMIUM=/usr/bin/google-chrome npm run test:ui 2>&1 | tee ui.log || {
             tail -30 ui.log | sed -E 's/\x1b\[[0-9;]*m//g; s/%/%25/g' | paste -sd ' ' - | sed 's/^/::error::/'
             exit 1
@@ -112,6 +113,8 @@ jobs:
           if ($actual -ne (Get-FileHash 'release/TJ-ID-Studio-v2.5-win-x64-portable.zip').Hash) {throw 'SHA unduhan berbeda'}
           if ((Get-Content 'build/unduh/SHA256SUMS.txt') -ne "$actual  $(Split-Path $zip -Leaf)") {throw 'Checksum salah'}
           $target = Join-Path $env:RUNNER_TEMP 'Tejo 2.5 hasil unduhan'
+          python -m zipfile -t $zip
+          if ($LASTEXITCODE -ne 0) {throw "CRC ZIP gagal"}
           Expand-Archive $zip $target
           $files = @('README.md','QA.md','docs/2.5/LAPANGAN.md','docs/2.5/CATATAN-RILIS.md')
           $shots = Get-ChildItem docs/2.5 -File -Filter '*.png'
@@ -129,4 +132,4 @@ jobs:
           $app = Start-Process "$target/Tejo Card Studio.exe" -ArgumentList '--smoke' -PassThru
           if (!$app.WaitForExit(120000)) { $app.Kill(); throw 'Timeout smoke unduhan' }
           if ($app.ExitCode -ne 0) {throw "Smoke unduhan gagal $($app.ExitCode)"}
-          Write-Host "::notice::PASS unduh ulang, SHA256, $($files.Count) dokumen/gambar, ekstraksi dan smoke EXE. $actual"
+          Write-Host "::notice::PASS unduh ulang, SHA256, $($files.Count) dokumen/gambar, ekstraksi dan smoke EXE. $actual $((Get-Item $zip).Length) byte • SHA $env:GITHUB_SHA"

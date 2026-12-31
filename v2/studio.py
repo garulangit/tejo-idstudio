@@ -466,10 +466,11 @@ class Project:
 
         with self.db:
             self.db.executemany(
-                "update import_row set status=? where batch=? and line=?",
+                "update import_row set status=?, n=coalesce(?,n) where batch=? and line=?",
                 [
                     (
                         "Tersimpan" if i["done"] else i["error"] or "Valid",
+                        self.owner(i["n"]) if i["done"] else None,
                         self.batch_id,
                         i["line"],
                     )
@@ -720,6 +721,17 @@ class Project:
             rel = "foto/" + h
             write(dst / rel, self.original(h))
             files[rel] = h
+        for key, kind, h in self.q(
+            "select id,kind,sha from artifact where id in (select active from employee)"
+        ):
+            need(kind in ("front", "board"), "Jenis hasil tidak dikenal")
+            path = self.out(key, kind)
+            if path.is_file():
+                data = path.read_bytes()
+                if digest(data) == h:
+                    rel = f"hasil/{key}/{kind}.pdf"
+                    write(dst / rel, data)
+                    files[rel] = h
         write(dst / "manifest.json", json.dumps(files).encode())
         return dst.name
 
@@ -848,7 +860,10 @@ def restore(src, parent):
     need("studio.sqlite" in files, "Cadangan tidak lengkap")
     for rel, h in files.items():
         need(
-            rel == "studio.sqlite" or re.fullmatch("foto/[a-f0-9]{64}", rel),
+            rel == "studio.sqlite"
+            or re.fullmatch(
+                r"foto/[a-f0-9]{64}|hasil/[a-f0-9]{32}/(front|board)\.pdf", rel
+            ),
             "Manifest tidak valid",
         )
         b = safe(src, rel).read_bytes()
@@ -1000,21 +1015,34 @@ class Worker:
             result = thumb(p.original(row[0]), 240) if row else ""
         elif op == "reviewChanges":
             p.pending_changes = None
-            edits = corrections.read(p, a["file"])
-            changes = corrections.plan(p, edits, validate)
+            p.issues = []
+            lines = {}
+            try:
+                edits = corrections.read(p, a["file"], lines)
+                changes = corrections.plan(p, edits, validate, lines)
+            except ValueError as err:
+                if not p.issues:
+                    p.issues = [dict(line="—", reason=str(err))]
+                if a.get("report"):
+                    return dict(result=dict(issues=p.issues, rows=[]))
+                raise
             token = uid()
             p.pending_changes = (token, changes)
             result = dict(
                 token=token,
                 same=len(edits) - len(changes),
                 rows=[
-                    dict(uid=n, old=item[0], new=d) for n, (item, d) in changes.items()
+                    dict(uid=n, old=item[0], new=d, line=lines[n])
+                    for n, (item, d) in changes.items()
                 ],
             )
         elif op == "applyChanges":
             pending = getattr(p, "pending_changes", None)
             need(pending and pending[0] == a["token"], "Tinjau ulang")
             result = corrections.apply(p, pending[1], "Excel", validate)
+        elif op == "issues":
+            need(getattr(p, "issues", None), "Validasi dahulu")
+            corrections.issues(p, a["file"])
         elif op == "history":
             result = corrections.history(p)
         elif op == "undo":

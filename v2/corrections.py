@@ -77,7 +77,7 @@ def excel(p, file, summary=False):
         f.write(out.getvalue())
 
 
-def read(p, file):
+def read(p, file, lines=None):
     with zipfile.ZipFile(file) as z:
         require(
             sum(x.file_size for x in z.infolist()) <= 64000000
@@ -125,13 +125,26 @@ def read(p, file):
                 f"Baris {line}: UID ganda, proyek salah atau data kedaluwarsa",
             )
             edits[n] = [x.strip() for x in d]
+            if lines is not None:
+                lines[n] = line
         require(edits, "Lembar kosong")
         return edits
     finally:
         book.close()
 
 
-def plan(p, edits, validate):
+def issues(p, file):
+    book = Workbook()
+    book.active.append(["Baris", "Masalah"])
+    for row in p.issues:
+        book.active.append([row["line"], row["reason"]])
+    book.active.column_dimensions["B"].width = 74
+    require(Path(file).suffix.lower() == ".xlsx", "Gunakan .xlsx")
+    with Path(file).open("xb") as f:
+        book.save(f)
+
+
+def plan(p, edits, validate, lines=None):
     require(
         not p.active
         and not p.watch
@@ -141,9 +154,18 @@ def plan(p, edits, validate):
     current = records(p)
     require(edits.keys() <= current.keys(), "UID tidak dikenal")
     counts = Counter(edits.get(n, item[0])[0].lower() for n, item in current.items())
-    for d in edits.values():
-        validate(d)
-        require(counts[d[0].lower()] == 1, "Konflik NIK tujuan " + d[0])
+    errors = []
+    for n, d in edits.items():
+        try:
+            validate(d)
+            require(counts[d[0].lower()] == 1, "Konflik NIK tujuan " + d[0])
+        except ValueError as err:
+            if lines is None:
+                raise
+            errors.append(dict(line=lines[n], reason=str(err)))
+    if errors:
+        p.issues = errors
+        raise ValueError("Periksa konflik pada Excel")
     return {n: (current[n], d) for n, d in edits.items() if current[n][0] != d}
 
 

@@ -112,7 +112,7 @@
               </button>
             }
           </div>
-        } @else if (u.tab === "Data Kru" && !u.edit.length && !u.showingRows) {
+        } @else if (u.tab === "Data Kru" && !u.edit.length && !u.showingRows && !u.mass) {
           <button (click)="u.startEdit()">
             <tj-icon name="plus" />Tambah kru
           </button>
@@ -283,14 +283,21 @@
                 <button (click)="u.manage('history')">Riwayat Koreksi</button>
                 <button (click)="u.manage('recap')">Rekap Excel</button>
               </div>
-              @if(u.reviewBatch; as b){
+              @if(u.reviewBatch?.issues;as problems){
+                <p>{{problems.length}} konflik · Tidak ada perubahan diterapkan</p>
+                <button (click)="u.manage('issues')">Unduh laporan</button>
+                @for(item of problems;track $index){<p>Baris {{item.line}} · {{item.reason}}</p>}
+              } @else if(u.reviewBatch; as b){
                 <p>{{b.rows.length}} berubah · {{b.same}} tetap · 0 konflik</p>
                 <button class="primary" [disabled]="!b.rows.length || u.busy" (click)="u.manage('applyChanges')">Terapkan</button>
               }
-              @if(u.portrait){<img [src]="u.portrait" height="140" alt="Foto pembanding"/>}
-              @for(row of u.reviewBatch?.rows || u.log; track $index){
+              @if(u.log.length || u.reviewBatch?.rows.length){
+                <input type="search" placeholder="Filter NIK, nama, UID" [(ngModel)]="u.compareQuery"/>
+              }
+              @for(row of u.comparisons; track $index){
                 <article class="panel">
-                  <b>{{row.at}} {{row.source}} · {{row.uid}}</b>
+                  <b>{{row.line}} {{row.at}} {{row.source}} · {{row.uid}}</b>
+                  @if(u.compareUid===row.uid && u.portrait){<img [src]="u.portrait" height="140" alt="Foto pembanding"/>}
                   <p>{{row.old.join(" · ")}} → {{row.new.join(" · ")}}</p>
                   <button (click)="u.comparePhoto(row.uid)">Lihat foto {{row.old[0]}}</button>
                   @if(row.batch){
