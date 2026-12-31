@@ -1,6 +1,6 @@
 {
   "name": "tj-id-studio",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "main": "main.cjs",
   "private": true,
   "scripts": {
@@ -8,7 +8,7 @@
     "start": "npm run build && electron .",
     "typecheck": "ngc --noEmit",
     "test": "python -m unittest discover",
-    "lint": "ruff check print_package.py test_export.py sdk_package.py test_sdk.py studio.py camera.py test_studio.py test_safety.py test_camera_real.py check_bridge.py mixed.py soak.py test_review.py render_soak.py",
+    "lint": "ruff check print_package.py test_export.py sdk_package.py test_sdk.py studio.py camera.py test_studio.py test_safety.py test_camera_real.py test_field.py check_bridge.py mixed.py soak.py test_review.py render_soak.py",
     "integration": "python -m unittest test_studio",
     "soak": "python soak.py",
     "test:ui": "node tools/ui/run.cjs && node tools/ui/run.cjs --export && npm run test:live",

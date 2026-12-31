@@ -9,6 +9,7 @@ const fs = require("node:fs"),
 const assert = require("node:assert/strict");
 const before = process.argv.includes("--before");
 const out = process.env.TEJO_SHOTS;
+const baseline = process.argv.includes("--baseline");
 const testLive = process.argv.includes("--live");
 const testExport = process.argv.includes("--export");
 const sizes = [
@@ -160,6 +161,7 @@ async function run(browser, [width, height, deviceScaleFactor]) {
       const metrics = await page.evaluate(() => {
         const d = document.documentElement;
         return {
+          scale: window.devicePixelRatio,
           width: d.scrollWidth,
           height: d.scrollHeight,
           theme: d.dataset.theme,
@@ -170,12 +172,40 @@ async function run(browser, [width, height, deviceScaleFactor]) {
         assert.deepEqual(
           metrics,
           {
+            scale: deviceScaleFactor,
             width,
             height,
             theme,
             bg: theme === "dark" ? "rgb(9, 9, 9)" : "rgb(245, 246, 247)",
           },
           name,
+        );
+      }
+      const control = {
+        kamera: ".actions .shutter",
+        tinjau: ".actions .primary",
+        ekspor: "dialog[open] .primary",
+        "ekspor-pilihan": "dialog[open] .primary",
+        diagnostik: ".device output",
+      }[name];
+      if (control && !before) {
+        const visible = await page.locator(control).evaluate((node) => {
+          const b = node.getBoundingClientRect();
+          const center = document.elementFromPoint(
+            b.x + b.width / 2,
+            b.y + b.height / 2,
+          );
+          return (
+            b.x >= 0 &&
+            b.y >= 0 &&
+            b.right <= innerWidth &&
+            b.bottom <= innerHeight &&
+            node.contains(center)
+          );
+        });
+        assert(
+          visible,
+          [name, theme, width, deviceScaleFactor, control].join(" "),
         );
       }
       if (out)
@@ -233,6 +263,8 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     });
     await page.goto("http://127.0.0.1/index.html");
     await page.locator(".formats button").first().waitFor();
+    if (!before && !baseline)
+      assert.equal(await page.title(), "Tejo Card Studio · 2.4.0");
     if (testLive) {
       await require("./live.cjs")({ page, click, key, see, shot, timings });
       assert.deepEqual(errors, []);
@@ -353,14 +385,30 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
   });
   try {
-    for (const size of sizes.filter(
+    const selected = sizes.filter(
       (s) =>
-        (!testLive || !!process.env.WIDTH_TEST || s[0] === 1366) &&
+        (!testLive ||
+          !!process.env.WIDTH_TEST ||
+          s[0] === 1366 ||
+          (!baseline && [1093, 911].includes(s[0]))) &&
         (!process.env.WIDTH_TEST ||
           process.env.WIDTH_TEST.split(",").includes(String(s[0]))) &&
         (!process.env.SCALE_TEST || s[2] === +process.env.SCALE_TEST),
-    ))
-      await run(browser, size);
+    );
+    assert(selected.length > 0, "Tidak ada ukuran yang dipilih");
+    for (const size of selected) await run(browser, size);
+    if (!before && !baseline) {
+      const scales = [...new Set(selected.map(([, , scale]) => scale * 100))];
+      const mode = testLive ? "diagnostik" : testExport ? "ekspor" : "operator";
+      console.log(
+        "::notice::PASS tata letak",
+        mode,
+        selected.length,
+        "ukuran, skala",
+        scales.join("/"),
+        "persen, 2 tema",
+      );
+    }
   } finally {
     await browser.close();
   }

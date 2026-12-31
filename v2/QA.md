@@ -1,16 +1,38 @@
-# Tejo Card Studio 2.3.0 · Verifikasi paket Windows x64
+# Tejo Card Studio 2.4.0 · Verifikasi paket Windows x64
 
 Kandidat evaluasi internal. Periksa SHA-256 ZIP bagian dalam terhadap SHA256SUMS.txt dari unduhan Actions yang sama. Cocokkan juga dengan anotasi job Windows. Lihat QA.txt untuk hasil smoke paket tersebut dan icon.png untuk ikon EXE yang diekstrak.
 
 [Regresi tema 2.1](https://github.com/garulangit/tejo-idstudio/blob/v2.1-ui-ux/v2/docs/2.1/TEMA.md) · [SDK Canon](https://github.com/garulangit/tejo-idstudio/blob/v2.1-ui-ux/v2/docs/2.1/SDK.md) · [Kompatibilitas kamera](https://github.com/garulangit/tejo-idstudio/blob/v2.1-ui-ux/v2/docs/2.1/KAMERA.md) · [Pembanding awal 48 tangkapan layar](https://github.com/garulangit/tejo-idstudio/blob/v2.1-ui-ux/v2/docs/2.1/QA.md) · [Desain dan asal logo](https://github.com/garulangit/tejo-idstudio/blob/v2.1-ui-ux/v2/docs/2.1/DESIGN.md) · [Riwayat QA 2.0](https://github.com/garulangit/tejo-idstudio/blob/992a6c1/v2/QA.md)
 
-## Live View 2.3
+## Evaluasi 2.4
+
+[Catatan rilis dan 8 tangkapan layar](docs/2.4/CATATAN-RILIS.md) · [11 skenario lapangan dan tabel 10 NIK](docs/2.4/LAPANGAN.md)
+
+Basis `047fd95d4e69706950154ecfde40b64642eead78`. Gunakan hasil [Actions](https://github.com/garulangit/tejo-idstudio/actions/workflows/tj-id-v2-windows.yml) pada SHA yang sesuai dengan paket. Hash ZIP aplikasi dapat berbeda antarbuild.
+
+| Pemeriksaan | Bukti yang diperiksa |
+|---|---|
+| Worker dan kit | Lokal 46/46 tes Python, 1/1 tes Node, 40/40 hash kit, PTP sintetis, lint dan Angular lulus. |
+| 10 sesi beruntun | JPEG direkam dari simulator sebelum disimpan. Sepuluh NIK, hash asli dan pasangannya di sesi serta revisi diperiksa. Sepuluh job selesai. Setelah buka ulang, periksa integritas dan bandingkan 20 PDF terhadap render acuan dari pasangan masukan pada 90 dpi. |
+| Putus dan gagal transfer | Playwright menggunakan transport sintetis. Periksa sambung ulang yang berhasil lalu gangguan berlanjut hingga tiga percobaan. Periksa satu perintah per kegagalan dan tidak ada jepret ulang. Worker diuji terpisah untuk DISCONNECTED, TIMEOUT dan CARD. |
+| Baterai dan kartu | Tampilan nilai 5% dan pesan kartu dengan input sintetis. Pengukuran baterai fisik dan penolakan kamera saat kartu penuh masih NOT RUN. |
+| Dupleks | Dua tes baru awalnya gagal karena grup transparansi CMYK hilang. Setelah koreksi, raster empat halaman dupleks serta dua halaman gabungan Card dan Board identik dengan acuan pada 300 dpi. Pemindaian QR dari kertas masih NOT RUN. |
+| Skala | Playwright memeriksa ukuran viewport, rasio piksel aktual, dua tema, batas dan keterjangkauan kontrol. Windows menjalankan EXE pada skala 1, 1,25 dan 1,5. Pemeriksaan monitor oleh operator tetap terpisah. |
+| Unduh ulang | Runner mengunduh artifact lewat ID unggahan. SHA-256 ZIP dicocokkan dengan paket awal dan SHA256SUMS.txt. Setelah ekstraksi periksa hash dokumen serta gambar, keberadaan EXE aplikasi, worker dan bridge, lalu jalankan EXE dengan `--smoke`. |
+
+**NOT RUN untuk seluruh uji fisik L01–L11 versi ini.** Pengujian sintetis tidak menetapkan hasil lapangan. Bos masih perlu memutuskan izin adaptasi logo Trans Jogja dan penerimaan EXE unsigned atau kebutuhan signing.
+
+### Mengulang verifikasi
+
+Dari v2 dengan lingkungan pengembangan aktif, jalankan `python -B tools/check_kit.py`, `npm run lint`, `npm run build`, `npm test`, `node --test tools/ui/recent.test.cjs` dan `npm run test:ui`. Atur CHROMIUM ke Chrome lokal dan TEJO_SHOTS ke folder sementara agar screenshot tersimpan. Untuk isolasi gunakan `python -m unittest -v test_field` atau `python -m unittest test_export`. Build Windows mengikuti README. Simpan bukti pengujian perangkat secara lokal.
+
+## Riwayat Live View 2.3
 
 [Metode, bukti fps dan panel diagnostik](https://github.com/garulangit/tejo-idstudio/blob/v2.3-liveview/v2/docs/2.3/LIVEVIEW.md)
 
 - Dari main `30d4b36c48dab7645198f52d2fcf18da3a323400`. Transport JPEG terkontrol di Chromium lokal, 1366 × 768, naik dari 9,11 ke 30,50 fps. Simulator melalui worker hingga gambar selesai dimuat mencapai 27,79 fps. Ambang sintetis 20 fps.
 - Job Windows menguji EVF 720 × 960 tanpa kompresi ulang dan 1600 × 1200 menjadi 960 × 720. Tes membandingkan byte JPEG hasil jepret 2400 × 3200 terhadap sumber sintetis. Periksa angka, status dan checksum di Actions pada SHA yang sama dengan paket.
-- NOT RUN untuk uji fisik 2.3. Pertahankan resolusi kamera semula. Wajib audit Muse, uji Bos, ACC dan merge oleh pemilik sebelum melanjutkan ke fase 2.4.
+- NOT RUN untuk uji fisik 2.3. Pertahankan resolusi kamera semula. PR #5 telah digabung ke main. Kelancaran fisik pada 2.4 tetap perlu dinilai ulang.
 
 ## Ekspor 2.2
 

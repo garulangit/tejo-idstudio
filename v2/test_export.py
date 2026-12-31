@@ -125,6 +125,55 @@ class ExportTests(unittest.TestCase):
         ):
             self.assertEqual(len(doc), 4)
 
+    def test_duplex_order_and_master_pixels(self):
+        second = ["000002", "Kru Dua", "Kru", "AMI", "", ""]
+        keys = [
+            seed(self.p, render=True),
+            seed(self.p, second, P.with_name("000002.jpg"), render=True),
+        ]
+        f = self.check_zip(["dupleks"], ["dupleks.pdf"])
+        with (
+            zipfile.ZipFile(f) as z,
+            R.pdf.open(stream=z.read("dupleks.pdf"), filetype="pdf") as doc,
+            R.pdf.open(R.source(R.M["templates"]["back"])) as back,
+        ):
+            self.assertEqual(len(doc), 4)
+            fronts = []
+            for i, key in enumerate(keys):
+                with R.pdf.open(self.p.out(key, "front")) as front:
+                    for j, reference in enumerate((front, back)):
+                        page = doc[i * 2 + j]
+                        self.assertEqual(page.rect, reference[0].rect)
+                        expected = digest(reference[0].get_pixmap(dpi=300).samples)
+                        self.assertEqual(
+                            digest(page.get_pixmap(dpi=300).samples), expected
+                        )
+                        if j == 0:
+                            fronts.append(expected)
+            self.assertNotEqual(fronts[0], fronts[1])
+        print(
+            "::notice::PASS dupleks 4 halaman, 2 depan berbeda dan 2 belakang identik master pada 300 dpi"
+        )
+
+    def test_combined_preserves_card_and_board_pixels(self):
+        key = seed(self.p, render=True)
+        choices = ["gabungan-idcard", "gabungan-idboard"]
+        names = [f"{k}/{k}.pdf" for k in choices]
+        archive = self.check_zip(choices, names)
+        with zipfile.ZipFile(archive) as z:
+            for name, kind in zip(names, ("front", "board"), strict=True):
+                with (
+                    R.pdf.open(stream=z.read(name), filetype="pdf") as combined,
+                    R.pdf.open(self.p.out(key, kind)) as source,
+                ):
+                    self.assertEqual(len(combined), 1)
+                    self.assertEqual(combined[0].trimbox, source[0].trimbox)
+                    self.assertEqual(
+                        digest(combined[0].get_pixmap(dpi=300).samples),
+                        digest(source[0].get_pixmap(dpi=300).samples),
+                        kind,
+                    )
+
     def test_collision(self):
         seed(self.p, ["000001", "A B", *D[2:]])
         seed(self.p, ["B-000001", "A", *D[2:]], P.with_name("000002.jpg"))

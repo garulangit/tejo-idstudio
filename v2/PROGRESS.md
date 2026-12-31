@@ -97,3 +97,13 @@ Untuk memperbesar margin terhadap 20 fps, gunakan timer lokal Windows resolusi t
 ### 2.3 · Bukti untuk audit
 
 [Pengukuran dan tangkapan layar](docs/2.3/LIVEVIEW.md) memisahkan kecepatan penerimaan frame, pemuatan gambar di UI dan uji fisik yang masih NOT RUN. Perbarui panduan operator dan laporan QA dalam ZIP evaluasi. Periksa anotasi Actions pada SHA terakhir untuk angka bridge Windows serta checksum paket yang telah diunduh ulang. Keputusan logo dan signing tetap di tangan Bos.
+
+## 2.4 · Evaluasi lapangan dari main 047fd95d4e69706950154ecfde40b64642eead78
+
+Branch v2.4-production setelah merge PR #5. Tes baru membandingkan halaman dupleks dan PDF gabungan dengan PDF sumber pada 300 dpi. Kedua tes awal gagal. Penggabungan PyMuPDF menghilangkan Group/Transparency yang menggunakan profil DefaultCMYK templat. Isi halaman dan ukuran masih sama, namun perbedaan kanal RGB pada master belakang mencapai 28. Pertahankan grup dengan referensi profil ICC milik dokumen tujuan. Setelah perbaikan, dua tes lulus, 4/4 halaman dupleks dan 2/2 halaman gabungan sama persis dengan raster sumber. Tidak mengubah templat, QR, renderer, jepret atau transfer. Cetak dan pindai QR fisik NOT RUN.
+
+### 2.4 · Bukti uji dan paket Windows x64
+
+Versi 2.4.0. Lokal dengan Python 3.12, Node 24 dan Chromium. PASS 40/40 hash KIT, tools/check_kit.py, npm run lint, npm run build, npm test (46 tes), 1 tes Node dan PTP sintetis. Tes sepuluh sesi mencocokkan 10 JPEG unik, sesi, revisi dan 20 PDF setelah buka ulang. Saat EVF terus terputus, UI berhenti setelah 3 percobaan pada jalur yang sama. Satu perintah per kegagalan transfer, 0 pengulangan. Tes Playwright alur operator dan ekspor lulus pada 7 konfigurasi dalam dua tema. Lihat [QA](QA.md) dan [catatan rilis](docs/2.4/CATATAN-RILIS.md).
+
+Tidak ada dependensi tambahan. Sertakan panduan, checklist, catatan rilis, QA dan 8 tangkapan aplikasi berdata sintetis dalam ZIP. Verifikasi SHA-256, isi unduhan dan eksekusi ulang di Actions pada SHA PR. Hasil lengkap dan tautan artifact dicatat di PR. Seluruh 11 skenario [lapangan](docs/2.4/LAPANGAN.md) NOT RUN. Izin adaptasi logo dan kebijakan signing belum diputuskan Bos. Tanpa merge atau rilis produksi oleh agen.
