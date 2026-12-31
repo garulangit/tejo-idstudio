@@ -114,3 +114,8 @@ Tidak ada dependensi tambahan. Sertakan panduan, checklist, catatan rilis, QA da
 
 ## Skema 3
 Kolom employee.n dan kunci relasi aktif memakai UUID. employee.nik berindeks unik NOCASE. Riwayat revision.d menyimpan teks pada saat persetujuan. Job dan artifact mengikuti ID revisi. Transfer dan capture mengikuti sesi. Pencarian NIK masih tersedia di batas UI. Pemilihan massal dikosongkan setelah koreksi. Skema lama dibuka melalui salinan. Lihat QA.md untuk uji sumber asli.
+
+## Versi 2.6.0
+Tonggak sebelumnya bcb4455730d2f09273f5a3ec380bf8efef30a399. [Windows dan Linux](https://github.com/garulangit/tejo-idstudio/actions/runs/53039558184) lulus. SHA-256 ZIP portable CB6546A91D46E742E087DDDE33BA6DBED4DBAF9078460CD7C124D6BB1E976039. Bukti 2.5 tetap di docs/2.5.
+
+Skema 4 menyimpan blob media berdasarkan SHA-256, manifest immutable, draf, versi per UUID dan versi per revisi. API worker dijembatani ops.json dan preload.cjs. Versi desain lama tanpa assignment tetap memakai jalur renderer asli. Cakupan kosong pada applyLayout berarti semua kru. Worker memberi token pratinjau terikat proyek, UID, versi dan revisi sebelum menerima konfirmasi.

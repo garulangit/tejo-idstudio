@@ -58,7 +58,7 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     pending.shift()(JSON.parse(line)),
   );
   await page.exposeFunction("invoke", async (op, a) => {
-    if (testExport && op === "open") {
+    if ((testExport || process.argv.includes("--editor")) && op === "open") {
       recent ??= execFileSync(
         process.env.TEJO_PYTHON || "python",
         [
@@ -266,7 +266,50 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     await page.goto("http://127.0.0.1/index.html");
     await page.locator(".formats button").first().waitFor();
     if (!before && !baseline)
-      assert.equal(await page.title(), "Tejo Card Studio · 2.5.0");
+      assert.equal(await page.title(), "Tejo Card Studio · 2.6.0");
+    if (process.argv.includes("--editor")) {
+      await click("Buka proyek");
+      await page.locator("#search:focus").waitFor();
+      await click("Template");
+      const ready = async () => {
+        await page.locator(".sheet img").waitFor();
+        await see("Pratinjau renderer");
+      };
+      await ready();
+      await shot("template");
+      await click("ID Board");
+      await ready();
+      await shot("board");
+      await click("UUID");
+      await page.waitForFunction(
+        () => document.querySelector(".viewport").scrollLeft > 0,
+      );
+      await shot("uuid");
+      await click("ID Card");
+      await ready();
+      const box = page.locator(".layer.selected");
+      const position = await box.boundingBox();
+      await page.mouse.move(position.x + 20, position.y + 3);
+      await page.mouse.down();
+      await page.mouse.move(position.x + 20, position.y - 7, { steps: 4 });
+      await page.mouse.up();
+      assert((await box.boundingBox()).y < position.y);
+      await click("Urungkan");
+      await ready();
+      await click("+ Teks isian");
+      await page.getByLabel("Isi teks").fill("ID {nik}");
+      await page.getByLabel("X mm", { exact: true }).fill("5");
+      await click("Pratinjau");
+      await ready();
+      await shot("isian");
+      await click("Simpan versi");
+      await see(/Versi tersimpan/);
+      await click("Terapkan");
+      await click("Lanjutkan");
+      await see(/Diterapkan/);
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (testLive) {
       await require("./live.cjs")({ page, click, key, see, shot, timings });
       assert.deepEqual(errors, []);

@@ -32,7 +32,14 @@ declare global {
   }
 }
 
-export const steps = ["Proyek", "Data Kru", "Foto", "Tinjau", "Produksi"];
+export const steps = [
+  "Proyek",
+  "Data Kru",
+  "Foto",
+  "Tinjau",
+  "Template",
+  "Produksi",
+];
 export const utilities = [
   "Pengaturan",
   "Cadangan dan Pemulihan",
@@ -252,10 +259,12 @@ export class Session {
         ? "Menunggu foto"
         : c[1];
   }
+  layoutDirty = false;
   get pendingWork() {
     return (
       this.busy ||
       this.running ||
+      this.layoutDirty ||
       this.exporting ||
       !!this.question ||
       !!this.active ||
@@ -285,6 +294,13 @@ export class Session {
       !(await this.ask("Tutup formulir tanpa menyimpan perubahan?"))
     )
       return;
+    if (this.layoutDirty && t !== this.tab) {
+      if (
+        !(await this.ask("Tinggalkan perubahan template tanpa menyimpan draf?"))
+      )
+        return;
+      this.layoutDirty = false;
+    }
     if (!this.s && steps.indexOf(t) > 0) {
       this.err = "Buat atau buka proyek di tahap 01 terlebih dahulu.";
       return;

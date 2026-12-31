@@ -1,3 +1,7 @@
+# Tejo Card Studio 2.6.0 · Kandidat internal
+
+[Editor dan transfer template](docs/2.6/CATATAN-RILIS.md) · [Uji lapangan](docs/2.6/LAPANGAN.md) · [Identitas dan koreksi](docs/2.5/CATATAN-RILIS.md)
+
 # Tejo Card Studio 2.5.0 · Pengujian internal
 
 [Panduan koreksi dan migrasi](docs/2.5/CATATAN-RILIS.md) · [Uji lapangan](docs/2.5/LAPANGAN.md). Bukti versi terdahulu di bawah ini bersifat historis.

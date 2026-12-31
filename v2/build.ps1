@@ -17,16 +17,17 @@ $blocked=Get-ChildItem $dir -Recurse -Include EDSDK*,EdsImage*,test_runtime*,tes
 if($Canon){$blocked=$blocked | Where-Object { $_.FullName -notin @("$((Resolve-Path $dir).Path)\resources\worker\canon\runtime\EDSDK.dll","$((Resolve-Path $dir).Path)\resources\worker\canon\runtime\EdsImage.dll") }}
 if ($blocked){throw "Konten tak diizinkan $($blocked.Name)"}
 Copy-Item README.md,QA.md $dir
-$docs = New-Item -ItemType Directory -Force -Path "$dir/docs/2.5"
-Copy-Item docs/2.5/LAPANGAN.md,docs/2.5/CATATAN-RILIS.md,docs/2.5/*.png $docs.FullName
+$docs = New-Item -ItemType Directory -Force -Path "$dir/docs/2.6"
+Copy-Item docs/2.5 "$dir/docs/2.5" -Recurse -Force
+Copy-Item docs/2.6/LAPANGAN.md,docs/2.6/CATATAN-RILIS.md,docs/2.6/*.png $docs.FullName
 if ($Canon){ "This software is based in part on the work of the Independent JPEG Group." | Set-Content "$dir/ACKNOWLEDGMENTS.txt" }
-$zip='release/TJ-ID-Studio-v2.5-win-x64-portable.zip'
+$zip='release/TJ-ID-Studio-v2.6-win-x64-portable.zip'
 Compress-Archive -Path "$dir/*" -DestinationPath $zip -Force
 $tmp=Join-Path ([IO.Path]::GetTempPath()) ("TJ smoke "+[guid]::NewGuid())
 Expand-Archive $zip $tmp
 python check_bridge.py "$tmp/resources/worker/canon/bridge.exe" build/canon/Release/test_runtime.dll build/canon/Release/test_bridge.exe
 $exe=Get-Item "$tmp/Tejo Card Studio.exe"
-if ($exe.VersionInfo.ProductName -ne 'Tejo Card Studio' -or $exe.VersionInfo.ProductVersion -notlike '2.5.0*'){throw 'Metadata EXE salah'}
+if ($exe.VersionInfo.ProductName -ne 'Tejo Card Studio' -or $exe.VersionInfo.ProductVersion -notlike '2.6.0*'){throw 'Metadata EXE salah'}
 Add-Type -AssemblyName System.Drawing
 $icon=[System.Drawing.Icon]::ExtractAssociatedIcon($exe.FullName)
 if (!$icon){throw 'Ikon EXE tidak ada'}
@@ -57,4 +58,4 @@ $hash=(Get-FileHash $zip).Hash
 $impact=Test-Path "$env:WINDIR/Fonts/impact.ttf"
 if($env:GITHUB_ACTIONS){Write-Host "::notice::Portable SHA256 $hash Impact=$impact"}
 "$hash  $(Split-Path $zip -Leaf)" | Set-Content release/SHA256SUMS.txt
-"Windows x64 • smoke UI + simulator + render + buka ulang PASS • Probe USB, protokol PTP sintetis dan ABI EDSDK sintetis PASS • runtime Canon $Canon • tanpa tanda tangan • uji fisik 2.5 NOT RUN • lihat docs/2.5/LAPANGAN.md • $hash" | Set-Content release/QA.txt
+"Windows x64 • smoke UI + simulator + render + buka ulang PASS • Probe USB, protokol PTP sintetis dan ABI EDSDK sintetis PASS • runtime Canon $Canon • tanpa tanda tangan • uji fisik 2.6 NOT RUN • lihat docs/2.6/LAPANGAN.md • $hash" | Set-Content release/QA.txt

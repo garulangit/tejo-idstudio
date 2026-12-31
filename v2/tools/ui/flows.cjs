@@ -216,7 +216,7 @@ module.exports = async ({
     await page
       .getByRole("heading", { name: t, exact: true, level: 1 })
       .waitFor();
-    if (t === "Tentang") await see("Versi 2.5.0 · Windows x64");
+    if (t === "Tentang") await see("Versi 2.6.0 · Windows x64");
     await shot(t.split(" ")[0].toLowerCase());
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth),

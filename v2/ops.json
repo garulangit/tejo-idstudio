@@ -45,5 +45,13 @@
   "undo": true,
   "portrait": true,
   "originals": true,
-  "issues": true
+  "issues": true,
+  "library": true,
+  "importArt": true,
+  "readLayout": true,
+  "importLayout": true,
+  "exportLayout": true,
+  "saveLayout": true,
+  "layoutPreview": true,
+  "applyLayout": true
 }

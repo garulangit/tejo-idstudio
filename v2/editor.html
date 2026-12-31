@@ -1,0 +1,267 @@
+@if (spec) {
+<div class="edbar">
+  <input
+    aria-label="Nama template"
+    [(ngModel)]="spec.name"
+    (change)="changed()"
+    maxlength="80"
+  />
+  <button (click)="travel(true)" [disabled]="!previous.length">Urungkan</button>
+  <button (click)="travel(false)" [disabled]="!next.length">Ulangi</button>
+  <span class="grow"></span>
+  <button (click)="save(true)">Simpan draf</button>
+  <button (click)="save(false)">Simpan versi</button>
+  <button class="primary" [disabled]="u.busy" (click)="apply()">
+    Terapkan
+  </button>
+</div>
+<div class="desk">
+  <section class="rail scroll">
+    <h3>Pustaka</h3>
+    <button (click)="newDesign(true)">Buat desain</button>
+    <button (click)="newDesign(false)">Duplikat preset 2.4</button>
+    <button (click)="transfer(false)">Impor template</button>
+    <button (click)="transfer(true)">Ekspor template</button>
+    <details>
+      <summary>Riwayat versi</summary>
+      <button (click)="apply(true)">Pulihkan preset 2.4</button>
+      @for(v of library.versions;track v.id){
+      <button (click)="open(v.id)" [title]="v.time">
+        {{v.name}} · {{v.id.slice(0,7)}} · {{v.count}} kru
+      </button>
+      }
+    </details>
+    <h3>Halaman</h3>
+    <small
+      >{{page.asset==='preset'?'Preset 2.4
+      terkunci':page.asset==='blank'?'Kosong':'Aset '+page.asset.slice(0,7)}} ·
+      {{page.page+1}}</small
+    >
+    @for(k of pages;track k[0]){
+    <button [attr.aria-pressed]="kind===k[0]" (click)="changeSide(k[0])">
+      {{k[1]}}
+    </button>
+    }
+    <button (click)="importArt()">Impor desain kosong</button>
+    @if(art){ @for(p of art.pages;track $index){ @if(p.px){<span
+      >{{p.px}} × {{p.py}} px · {{(p.px*25.4/mm).toFixed(0)}} ppi</span
+    >
+    <label>Lebar cetak mm<input type="number" [(ngModel)]="mm" /></label>}
+    @else{<img
+      [src]="'data:image/png;base64,'+p.thumbnail"
+      alt="Halaman PDF"
+    />}
+    <button (click)="setArt(p,$index)">Pakai halaman {{$index+1}}</button>
+    } } @if(page.asset==='blank'){
+    <label
+      >Lebar mm<input
+        type="number"
+        [(ngModel)]="page.w"
+        (change)="adjustId();changed()"
+    /></label>
+    <label
+      >Tinggi mm<input
+        type="number"
+        [(ngModel)]="page.h"
+        (change)="adjustId();changed()"
+    /></label>
+    }
+    <h3>Lapisan</h3>
+    @for(l of page.layers;track $index){
+    <button (click)="index=$index" [attr.aria-pressed]="index===$index">
+      {{labels[l.type]}} {{l.value||''}}
+    </button>
+    } @if(kind!=='back'){
+    <button (click)="add('photo')">+ Area foto</button>
+    <button (click)="add('field')">+ Teks isian</button>
+    }
+    <button (click)="add('fixed')">+ Teks tetap</button>
+    <button (click)="importArt(true)">+ Logo</button>
+    <small
+      >Tulisan bawaan menyatu dengan desain. Gunakan sumber kosong untuk
+      menggantinya.</small
+    >
+  </section>
+  <div class="workspace">
+    <div class="edbar">
+      <button (click)="choose(person-1)" aria-label="Kru sebelumnya">‹</button>
+      <select
+        aria-label="Contoh kru"
+        [ngModel]="person"
+        (ngModelChange)="choose($event)"
+      >
+        @for(c of people;track $index){
+        <option [ngValue]="$index">{{c[0][0]}} · {{c[0][1]}}</option>
+        }
+      </select>
+      <button (click)="choose(person+1)" aria-label="Kru berikutnya">›</button>
+      <button (click)="longest()">Terpanjang</button>
+      <button class="primary" (click)="preview()">Pratinjau</button>
+    </div>
+    <div class="viewport" #viewport>
+      <div
+        class="sheet"
+        tabindex="0"
+        [class.guides]="grid"
+        [style.width.px]="page.w*scale*zoom"
+        [style.height.px]="page.h*scale*zoom"
+        (pointermove)="move($event)"
+        (pointerup)="end()"
+        (pointercancel)="end()"
+      >
+        @if(image){<img [src]="image" alt="Hasil renderer" />} @for(l of
+        page.layers; track $index){ @if(!l.hidden){
+        <div
+          class="layer"
+          role="button"
+          tabindex="0"
+          [attr.aria-label]="labels[l.type]+' '+$index"
+          [class.selected]="index===$index"
+          (focus)="index=$index"
+          (pointerdown)="down($event,$index)"
+          [style.left.%]="100*l.x/page.w"
+          [style.top.%]="100*l.y/page.h"
+          [style.width.%]="100*l.w/page.w"
+          [style.height.%]="100*l.h/page.h"
+        >
+          @if(index===$index && !l.locked){<i
+            (pointerdown)="down($event,$index,true)"
+          ></i
+          >}
+        </div>
+        } }
+      </div>
+    </div>
+    <div class="edbar">
+      <button (click)="zoom=zoom>0.4?zoom-0.2:zoom">−</button>
+      <button (click)="zoom=1">Pas</button
+      ><button (click)="zoom=3.78/scale">100%</button
+      ><button (click)="zoomId(viewport)">UUID</button>
+      <button (click)="zoom=zoom<6?zoom+0.5:zoom">+</button>
+      <label><input type="checkbox" [(ngModel)]="grid" /> Kisi</label>
+      <label><input type="checkbox" [(ngModel)]="snap" /> Snap</label>
+      <small>{{page.w?.toFixed(2)}} × {{page.h?.toFixed(2)}} mm</small>
+    </div>
+    <small role="status">{{hint}}</small>@if(warnings){<small class="warn"
+      >{{warnings}}</small
+    >}
+  </div>
+  <section class="rail scroll">
+    <h3>Properti</h3>
+    @if(layer; as l){
+    <b>{{labels[l.type]}}</b>
+    <label
+      ><input type="checkbox" [(ngModel)]="l.locked" (change)="changed()" />
+      Kunci</label
+    >
+    <label
+      ><input type="checkbox" [(ngModel)]="l.hidden" (change)="changed()" />
+      Sembunyikan</label
+    >
+    <fieldset [disabled]="l.locked" (change)="changed()">
+      <div class="measure">
+        @for(key of ['x','y','w','h'];track key){
+        <label
+          >{{key.toUpperCase()}} mm<input
+            type="number"
+            step="0.1"
+            [(ngModel)]="l[key]"
+        /></label>
+        }
+      </div>
+      <label
+        ><input type="checkbox" [(ngModel)]="ratio" /> Kunci rasio seret</label
+      >
+      <label
+        >Rotasi<select [(ngModel)]="l.rotation">
+          @for(a of [0,90,180,270];track a){
+          <option [ngValue]="a">{{a}}°</option>
+          }
+        </select></label
+      >
+      @if(l.type==='fixed'||l.type==='field'){
+      <label>Isi teks<input [(ngModel)]="l.value" /></label>
+      @if(l.type==='field'){
+      <select
+        aria-label="Variabel"
+        #variable
+        (change)="l.value+='{'+variable.value+'}';variable.value='';changed()"
+      >
+        <option value="">Tambahkan isian</option>
+        @for(f of fields;track f){
+        <option [value]="f">{{f}}</option>
+        }
+      </select>
+      }
+      <label
+        >Font<select [(ngModel)]="l.font">
+          <option>Poppins</option>
+          <option>Poppins Bold</option>
+          <option>Oswald Bold</option>
+        </select></label
+      >
+      <div class="measure">
+        <label>Ukuran pt<input type="number" [(ngModel)]="l.pt" /></label>
+        <label>Min pt<input type="number" [(ngModel)]="l.min" /></label>
+        <label
+          >Spasi pt<input type="number" step=".1" [(ngModel)]="l.spacing"
+        /></label>
+        <label
+          >Opasitas<input
+            type="number"
+            step=".1"
+            min="0.1"
+            max="1"
+            [(ngModel)]="l.opacity"
+        /></label>
+      </div>
+      <label>Warna<input type="color" [(ngModel)]="l.color" /></label>
+      <label
+        >Rata<select [(ngModel)]="l.align">
+          <option value="left">Kiri</option>
+          <option value="center">Tengah</option>
+          <option value="right">Kanan</option>
+        </select></label
+      >
+      } @if(l.type==='photo'){
+      <label>Sudut mm<input type="number" [(ngModel)]="l.radius" /></label>
+      <label>Bingkai mm<input type="number" [(ngModel)]="l.border" /></label>
+      <label
+        >Posisi X<input
+          type="range"
+          min="0"
+          max="1"
+          step=".01"
+          [(ngModel)]="l.fitX"
+      /></label>
+      <label
+        >Posisi Y<input
+          type="range"
+          min="0"
+          max="1"
+          step=".01"
+          [(ngModel)]="l.fitY"
+      /></label>
+      }
+      <button (click)="edit('copy')">Duplikat</button
+      ><button (click)="edit('delete')">Hapus</button>
+      <button (click)="edit('top')">Ke depan</button
+      ><button (click)="edit('bottom')">Ke belakang</button>
+    </fieldset>
+    }
+    <h3>Cakupan</h3>
+    <label
+      ><input type="checkbox" [(ngModel)]="subset" /> Pilih kru tertentu</label
+    >
+    @if(subset){ @for(c of people;track $index){ @let id = u.s!.owners[c[0][0]];
+    <label
+      ><input
+        type="checkbox"
+        [checked]="owners.includes(id)"
+        (change)="toggle(id)"
+      />{{c[0][0]}} · {{c[0][1]}}</label
+    >
+    } }@else{<small>Seluruh proyek · {{people.length}} kru</small>}
+  </section>
+</div>
+}

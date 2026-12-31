@@ -60,6 +60,23 @@ async function run(event, op, args = {}) {
   delete a.source;
   delete a.consent;
   delete a.folder;
+  if (op === "importLayout" || op === "importArt") {
+    const extensions =
+      op === "importArt" ? ["pdf", "jpg", "jpeg", "png"] : ["zip"];
+    a.file = (
+      await dialog.showOpenDialog(win, {
+        properties: ["openFile"],
+        filters: [{ name: "Template", extensions }],
+      })
+    ).filePaths[0];
+    if (!a.file) return;
+  }
+  if (op === "exportLayout") {
+    a.file = (
+      await dialog.showSaveDialog(win, { defaultPath: "Template.zip" })
+    ).filePath;
+    if (!a.file) return;
+  }
   if (op === "info")
     return {
       ...(await rpc(op)),
@@ -193,7 +210,7 @@ async function run(event, op, args = {}) {
       buttons: ["Batal", "Buat salinan"],
       defaultId: 0,
       cancelId: 0,
-      message: "Migrasi proyek v2.4",
+      message: "Migrasi proyek v2.4 atau v2.5",
       detail: `${count} kru • ${photos} foto • perlu sekitar ${mb} MB\nSalinan kerja: ${dest}\nCadangan disimpan di samping proyek asli.`,
     });
     if (answer.response !== 1) return;
@@ -349,7 +366,7 @@ app
         throw Error("Bridge Canon hilang");
       if (
         !(await win.webContents.executeJavaScript(
-          "document.title.includes('Tejo Card Studio') && document.querySelectorAll('nav .stop').length === 5 && document.querySelector('.brand img').naturalWidth > 0",
+          "document.title.includes('Tejo Card Studio') && document.querySelectorAll('nav .stop').length === 6 && document.querySelector('.brand img').naturalWidth > 0",
         ))
       )
         throw Error("Navigasi atau identitas tidak termuat");
@@ -410,6 +427,14 @@ app
       const checked = await rpc("reviewChanges", { file: sheet });
       if (checked.result.same !== 1 || checked.result.rows.length)
         throw Error("Snapshot Excel salah");
+      const spec = (await rpc("library")).result.default;
+      const uid = state.owners[d[0]];
+      const view = await rpc("layoutPreview", { spec, uid, kind: "front" });
+      if (!view.result.image || view.result.missing)
+        throw Error("Preview UUID gagal");
+      const version = (await rpc("saveLayout", { spec, draft: false })).result;
+      if ((await rpc("readLayout", { id: version })).result.name !== spec.name)
+        throw Error("Versi template gagal");
       console.log("PASS desktop");
       app.exit(0);
     }

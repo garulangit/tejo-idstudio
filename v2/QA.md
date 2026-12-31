@@ -1,3 +1,7 @@
+# Tejo Card Studio 2.6.0 · Kandidat internal
+
+[Editor dan transfer template](docs/2.6/CATATAN-RILIS.md) · [Uji lapangan](docs/2.6/LAPANGAN.md) · [Identitas dan koreksi](docs/2.5/CATATAN-RILIS.md)
+
 # Tejo Card Studio 2.5.0 · Pengujian internal
 
 [Panduan koreksi dan migrasi](docs/2.5/CATATAN-RILIS.md) · [Uji lapangan](docs/2.5/LAPANGAN.md). Bukti versi terdahulu di bawah ini bersifat historis.
@@ -64,3 +68,8 @@ Dari v2 dengan lingkungan pengembangan aktif, jalankan `python -B tools/check_ki
 - KIT.sha256 mengunci MULAI.md dan .gitignore. Keduanya dipulihkan di 2fe5486. Panduan baru terpisah di docs/2.5. KIT asli dipertahankan.
 - Audit IPC menemukan daftar perintah preload desktop belum mengikuti ops.json. Pemeriksaan smoke sekarang membandingkan API desktop dan menguji unduh/baca Excel dengan worker paket.
 - Skenario Chromium dengan worker lokal mencakup penolakan konflik, validasi, penerapan dan undo dari UI. Bukti terang dan gelap di docs/2.5. Tidak ada penilaian DPI Windows fisik.
+
+## Verifikasi 2.6
+- Pengujian editor Chromium dengan worker asli pada viewport logis 1366×768, 1093×614, 1920×1080 dan 911×512. Dua tema. Seret, undo, nilai angka, simpan dan penerapan. Inspeksi menemukan benturan UUID Board dengan kontak di bawah. Pindahkan ke atas strip dan gunakan alas putih. Uji ulang dengan pembesaran.
+- Uji JPEG menemukan atribut jumlah frame tidak selalu tersedia. Pembaca memperlakukan format gambar tunggal tanpa atribut itu sebagai satu frame. Tes impor JPG/PNG, PDF berotasi, transfer mandiri, paket berbahaya, glyph, versi dan pemulihan terdapat dalam test_layout.py.
+- Sumber sintetis 2.4 langsung ke 2.6 serta melalui salinan 2.5. Sampel 10 kru difoto, satu retake dan 2 kru kosong. Verifikasi terpisah UUID penuh pada 20 PDF simulasi. Cetak fisik, DPI nyata, kamera dan proyek Bos tetap NOT RUN.
