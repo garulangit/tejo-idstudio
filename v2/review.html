@@ -126,6 +126,14 @@
         <tj-icon name="close" />
       </button>
       @if (review && u.pv; as pv) {
+        @if(u.s?.aiSettings?.enabled){
+          @if(pv.aiBefore){
+            <button [disabled]="u.busy" (click)="u.picture('preview',{index:pv.index,crop:pv.aiBefore})">Urungkan Auto Center</button>
+          }@else{
+            <button [disabled]="u.busy" (click)="u.picture('aiPreview',{token:pv.token})">Auto Center</button>
+          }
+          @if(pv.aiReason){<p class="aiWarn" role="status">{{pv.aiReason}} · Crop tetap</p>}
+        }
         <h3>Koreksi desain</h3>
         <div class="switch">
           @for (t of ["ID Card", "ID Board"]; track t; let j = $index) {

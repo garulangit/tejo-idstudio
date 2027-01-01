@@ -1,0 +1,712 @@
+--- a/build.ps1
++++ b/build.ps1
+@@ -10,5 +10,7 @@
+ python -B tools/check_kit.py
+ npm test
+-python -m PyInstaller --noconfirm --clean --onedir --name worker --add-data "renderer/Templates:renderer/Templates" --add-data "renderer/mapping.json:renderer" --add-data "formats:formats" --add-data "canon-lock.json:." --collect-binaries pymupdf --collect-submodules pymupdf studio.py
++python -m PyInstaller --noconfirm --clean --onedir --name worker --add-data "ai:ai" --add-data "renderer/Templates:renderer/Templates" --add-data "renderer/mapping.json:renderer" --add-data "formats:formats" --add-data "canon-lock.json:." --collect-binaries pymupdf --collect-submodules pymupdf studio.py
++# Worker hanya membaca gambar. Jangan bawa backend video eksternal OpenCV.
++Get-ChildItem dist/worker/_internal/cv2 -Filter 'opencv_videoio_ffmpeg*.dll' -Recurse | Remove-Item
+ npm run package:win
+ $dir='release/win-unpacked'
+@@ -18,4 +20,5 @@
+ if ($blocked){throw "Konten tak diizinkan $($blocked.Name)"}
+ Copy-Item README.md,QA.md $dir
++python tools/ai_notices.py $dir
+ $docs = New-Item -ItemType Directory -Force -Path "$dir/docs/2.5"
+ Copy-Item docs/2.5/LAPANGAN.md,docs/2.5/CATATAN-RILIS.md,docs/2.5/*.png $docs.FullName
+@@ -58,3 +61,3 @@
+ if($env:GITHUB_ACTIONS){Write-Host "::notice::Portable SHA256 $hash Impact=$impact"}
+ "$hash  $(Split-Path $zip -Leaf)" | Set-Content release/SHA256SUMS.txt
+-"Windows x64 • smoke UI + simulator + render + buka ulang PASS • Probe USB, protokol PTP sintetis dan ABI EDSDK sintetis PASS • runtime Canon $Canon • tanpa tanda tangan • uji fisik 2.5 NOT RUN • lihat docs/2.5/LAPANGAN.md • $hash" | Set-Content release/QA.txt
++"Windows x64 • smoke YuNet + UI + simulator + render + buka ulang PASS • Probe USB, protokol PTP sintetis dan ABI EDSDK sintetis PASS • runtime Canon $Canon • tanpa tanda tangan • uji fisik 2.5 NOT RUN • lihat docs/2.5/LAPANGAN.md • $hash" | Set-Content release/QA.txt
+--- a/corrections.py
++++ b/corrections.py
+@@ -5,9 +5,12 @@
+ import zipfile
+ from collections import Counter
++from datetime import datetime
+ from pathlib import Path
+
+ from openpyxl import Workbook, load_workbook
+ from openpyxl.styles import Protection
+-
++from PIL import Image
++
++import autocenter
+ from identity import check, require, uuid
+
+@@ -23,4 +26,19 @@
+     (select n,max(rowid) seq from changes group by n) using(n) order by nik""")
+     }
++
++
++def captured_at(p, key):
++    if key:
++        try:
++            h = p.q("select h from revision where id=?", (key,)).fetchone()[0]
++            with Image.open(io.BytesIO(p.original(h))) as im:
++                stamp = im.getexif().get_ifd(34665).get(36867)
++                if stamp:
++                    return datetime.strptime(stamp, "%Y:%m:%d %H:%M:%S").isoformat(
++                        sep=" "
++                    )
++        except (ValueError, TypeError, KeyError, OSError, SyntaxError):
++            return None
++    return None
+
+
+@@ -42,9 +60,12 @@
+                 "Render",
+                 "Diekspor",
++                "Waktu foto (EXIF asli)",
+             ]
+         )
++        statuses = autocenter.status(p)
+         present = dict(p.q("select n,at from attendance"))
+         jobs = {k: (s, e) for k, s, e in p.q("select id,state,exported from job")}
+         for n, (d, k, _) in rows.items():
++            ai = statuses.get(n, {})
+             ws.append(
+                 [
+@@ -53,6 +74,13 @@
+                     present.get(n, "Belum"),
+                     bool(k),
+-                    "Tidak tersedia",
++                    (
++                        "Perlu tinjau · " + ai["reason"]
++                        if ai.get("reason")
++                        else "Usulan"
++                        if ai.get("token")
++                        else ai.get("action") or "Belum"
++                    ),
+                     *jobs.get(k, ["Belum", 0]),
++                    captured_at(p, k),
+                 ]
+             )
+@@ -175,5 +203,5 @@
+     require(plan(p, edits, validate) == changes, "Tinjau ulang data terbaru")
+     batch = uuid()
+-    backup = p.backup(p.root.parent)
++    backup = p.backup(p.root)
+     with p.db:
+         p.q("begin immediate")
+@@ -190,4 +218,5 @@
+                 k = uuid().replace("-", "")
+                 p.q("insert into revision values(?,?,?,?,?)", (k, n, data, h, c))
++                autocenter.inherit(p, changes[n][0][1], k)
+                 p.q("insert into job(id,state) values(?,'Antre')", (k,))
+             p.q("update employee set nik=?,d=?,active=? where n=?", (d[0], data, k, n))
+--- a/identity.py
++++ b/identity.py
+@@ -16,4 +16,26 @@
+     if not ok:
+         raise ValueError(message)
++
++
++def private_dir(path):
++    # Python Windows membuat DACL terlindung untuk 0700. Tolak penyimpanan
++    # yang tidak mendukung ACL, sebelum menulis data ke folder baru.
++    if os.name == "nt":
++        import ctypes
++        import sys
++
++        require(sys.version_info >= (3, 12, 4), "Gunakan runtime Windows terbaru")
++        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
++        volume = ctypes.create_unicode_buffer(32768)
++        flags = ctypes.c_ulong()
++        require(
++            kernel.GetVolumePathNameW(str(path.parent), volume, len(volume))
++            and kernel.GetVolumeInformationW(
++                volume, None, 0, None, None, ctypes.byref(flags), None, 0
++            )
++            and flags.value & 8,  # FILE_PERSISTENT_ACLS
++            "Gunakan drive dengan izin privat (NTFS)",
++        )
++    path.mkdir(mode=0o700)
+
+
+@@ -76,5 +98,10 @@
+
+ def version(root):
+-    file = Path(root).resolve() / "studio.sqlite"
++    root = Path(root).resolve()
++    require(
++        not re.fullmatch("Titik-Crop-[a-f0-9]{32}", root.name),
++        "Gunakan Pulihkan cadangan untuk titik crop",
++    )
++    file = root / "studio.sqlite"
+     require(file.is_file() and not file.is_symlink(), "Pilih proyek TJ")
+     with closing(sqlite3.connect(file.as_uri() + "?mode=ro", uri=True)) as db:
+@@ -121,5 +148,5 @@
+             backup = Path(tmp) / "Cadangan"
+             stage = Path(tmp) / "Kerja"
+-            backup.mkdir()
++            private_dir(backup)
+             for f in root.iterdir():
+                 if (
+@@ -148,6 +175,12 @@
+                 files[rel] = h
+             (backup / "manifest.json").write_text(json.dumps(files))
++            private_dir(stage)
+             shutil.copytree(
+-                backup, stage, ignore=shutil.ignore_patterns("manifest.json")
++                backup,
++                stage,
++                ignore=lambda folder, names: (
++                    ["manifest.json"] if Path(folder) == backup else []
++                ),
++                dirs_exist_ok=True,
+             )
+             with closing(sqlite3.connect(stage / "studio.sqlite")) as target:
+--- a/main.cjs
++++ b/main.cjs
+@@ -346,4 +346,15 @@
+       if (Object.keys(require("./ops.json")).some((k) => !exposed.includes(k)))
+         throw Error("Perintah desktop tidak lengkap");
++      const ai = await rpc("aiSmoke");
++      if (
++        ai.faces !== 1 ||
++        ai.score < 0.85 ||
++        ai.opencv !== "4.14.0" ||
++        ai.numpy !== "2.6.0" ||
++        ai.model !==
++          "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
++      )
++        throw Error("Smoke AI gagal");
++      console.log("PASS YuNet CPU", JSON.stringify(ai));
+       if (app.isPackaged && !(await rpc("info")).canon)
+         throw Error("Bridge Canon hilang");
+--- a/ops.json
++++ b/ops.json
+@@ -46,4 +46,11 @@
+   "portrait": true,
+   "originals": true,
++  "aiSettings": true,
++  "aiCompare": true,
++  "aiPreview": true,
++  "aiAnalyze": true,
++  "aiApply": true,
++  "aiUndo": true,
++  "aiSmoke": true,
+   "issues": true
+ }
+--- a/package.json
++++ b/package.json
+@@ -9,5 +9,5 @@
+     "typecheck": "ngc --noEmit",
+     "test": "python -m unittest discover",
+-    "lint": "ruff check identity.py corrections.py test_identity.py tools/legacy_fixture.py tools/verify_legacy.py print_package.py test_export.py sdk_package.py test_sdk.py studio.py camera.py test_studio.py test_safety.py test_camera_real.py test_field.py check_bridge.py mixed.py soak.py test_review.py render_soak.py",
++    "lint": "ruff check framing.py autocenter.py tools/ai_notices.py test_ai.py identity.py corrections.py test_identity.py tools/legacy_fixture.py tools/verify_legacy.py print_package.py test_export.py sdk_package.py test_sdk.py studio.py camera.py test_studio.py test_safety.py test_camera_real.py test_field.py check_bridge.py mixed.py soak.py test_review.py render_soak.py",
+     "integration": "python -m unittest test_studio",
+     "soak": "python soak.py",
+--- a/preload.cjs
++++ b/preload.cjs
+@@ -50,4 +50,11 @@
+       "portrait",
+       "originals",
++      "aiSettings",
++      "aiCompare",
++      "aiPreview",
++      "aiAnalyze",
++      "aiApply",
++      "aiUndo",
++      "aiSmoke",
+       "issues",
+     ].map((op) => [op, (a = {}) => ipcRenderer.invoke("studio", op, a)]),
+--- a/session.ts
++++ b/session.ts
+@@ -8,4 +8,25 @@
+   crew: Crew[];
+   owners: Record<string, string>;
++  aiSettings: {
++    enabled: boolean;
++    afterCapture: boolean;
++    afterImport: boolean;
++    zoom: boolean;
++    horizontal: number;
++    vertical: number;
++    proportion: number;
++    headroom: number;
++  };
++  aiDefaults: State["aiSettings"];
++  ai: Record<
++    string,
++    | {
++        token: string | null;
++        reason: string;
++        action: string | null;
++        undo: boolean;
++      }
++    | undefined
++  >;
+   attended: string[];
+   corrected: string[];
+@@ -20,4 +41,6 @@
+   count: number;
+   crop: number[][];
++  aiBefore?: number[][];
++  aiReason?: string;
+   images: string[];
+   token: string;
+@@ -204,4 +227,5 @@
+   filter = "";
+   sheet = 0;
++  center = false;
+   cropSide = 0;
+   showLive = false;
+@@ -296,4 +320,5 @@
+     this.nextDetect = 0;
+     this.newProject = false;
++    this.center = false;
+     this.tab = t;
+     this.edit = [];
+@@ -424,15 +449,19 @@
+       (c) =>
+         !this.filter ||
+-        (this.filter === "hadir"
+-          ? this.s?.attended.includes(this.s.owners[c[0][0]])
+-          : this.filter === "absen"
+-            ? !this.s?.attended.includes(this.s.owners[c[0][0]])
+-            : this.filter === "koreksi"
+-              ? this.s?.corrected.includes(this.s.owners[c[0][0]])
+-              : this.filter === "masalah"
+-                ? this.problem(c)
+-                : this.filter === "disetujui"
+-                  ? !!c[2]
+-                  : this.status(c) === this.filter),
++        (this.filter === "ai"
++          ? !!this.s?.ai[this.s.owners[c[0][0]]]?.undo
++          : this.filter === "aicheck"
++            ? !!this.s?.ai[this.s.owners[c[0][0]]]?.token
++            : this.filter === "hadir"
++              ? this.s?.attended.includes(this.s.owners[c[0][0]])
++              : this.filter === "absen"
++                ? !this.s?.attended.includes(this.s.owners[c[0][0]])
++                : this.filter === "koreksi"
++                  ? this.s?.corrected.includes(this.s.owners[c[0][0]])
++                  : this.filter === "masalah"
++                    ? this.problem(c)
++                    : this.filter === "disetujui"
++                      ? !!c[2]
++                      : this.status(c) === this.filter),
+     );
+     const exact = matches.filter(([d]) => d[0].toLowerCase() === q);
+@@ -645,5 +674,8 @@
+     const crop = this.pv.crop.map((c) => [...c]);
+     if (k === -1) crop[j] = [1, 0.5, 0.5, 0];
+-    else crop[j][k] = v;
++    else {
++      crop[j][k] = v;
++      if (k === 0) crop[j][4] = 1;
++    }
+     this.picture("preview", { index: this.pv.index, crop });
+   }
+@@ -923,5 +955,5 @@
+     )
+       e.preventDefault();
+-    if (e.repeat || this.busy || this.running) return;
++    if (e.repeat || this.busy || this.running || this.center) return;
+     if (e.key === "Escape") {
+       if (target.matches("input,textarea,select,[contenteditable]")) return;
+--- a/studio.html
++++ b/studio.html
+@@ -121,4 +121,5 @@
+           </button>
+         } @else if (u.tab === "Tinjau") {
++          @if(!u.center){<button (click)="u.center=true" [disabled]="u.identityLocked">Auto Center Massal</button>}
+           <b>{{ s.inbox.length }} foto perlu cek · {{ u.done }} disetujui</b>
+         }
+@@ -348,5 +349,5 @@
+           </div>
+         }
+-        <tj-crew />
++        @if(u.center){<tj-center/>}@else{<tj-crew />}
+       }
+       @case ("Produksi") {
+@@ -367,4 +368,5 @@
+           </section>
+           <tj-camera />
++          @if(u.s){<tj-center [settings]="true"/>}
+           <section>
+             <h2>Canon EDSDK</h2>
+@@ -444,6 +446,7 @@
+             <h2>Pulihkan ke folder baru</h2>
+             <p>
+-              Pilih folder Cadangan-…, lalu lokasi pemulihan. Aplikasi akan
+-              memeriksa checksum dan membuka salinan.
++              Pilih Cadangan-… atau Titik-Crop-… lalu lokasi pemulihan.
++              Titik crop membutuhkan foto asli di proyek. Untuk salinan lengkap
++              gunakan Cadangkan sekarang.
+             </p>
+             <button (click)="u.open('restore')">Pulihkan cadangan</button>
+--- a/studio.py
++++ b/studio.py
+@@ -22,5 +22,7 @@
+ from PIL import Image, ImageOps
+
++import autocenter
+ import corrections
++import framing
+ import identity
+ import print_package as package
+@@ -138,5 +140,5 @@
+             "Hak embedding Impact perlu diperiksa",
+         )
+-    z, x, y, a = crop
++    z, x, y, a = crop[:4]
+     need(
+         1 <= z <= 5 and 0 <= x <= 1 and 0 <= y <= 1 and a in (0, 90, 180, 270),
+@@ -148,5 +150,5 @@
+     scale = min(im.width / w, im.height / h) / z
+     size = (round(w * scale), round(h * scale))
+-    target = ImageOps.fit(im, size, centering=(x, y))
++    target = framing.fit(im, size, crop, (x, y))
+     buf = io.BytesIO()
+     target.save(buf, "PNG")
+@@ -162,5 +164,5 @@
+         if name:
+             self.root = self.root / ("TJ-" + uid()[:10])
+-            self.root.mkdir()
++            identity.private_dir(self.root)
+         db = safe(self.root, "studio.sqlite")
+         need(name or db.is_file(), "Pilih folder proyek TJ")
+@@ -218,4 +220,6 @@
+         if name:
+             identity.upgrade(self.db)
++        identity.check(self.q)
++        autocenter.schema(self)
+         self.project_id = self.q("select project from identity").fetchone()[0]
+         for kind, spec in R.M["templates"].items():
+@@ -267,4 +271,7 @@
+             sim=bool(self.sim),
+             crew=crew,
++            aiSettings=autocenter.options(self),
++            aiDefaults=framing.DEFAULTS,
++            ai=autocenter.status(self),
+             owners=dict(self.q("select nik,n from employee")),
+             attended=[n for (n,) in self.q("select n from attendance")],
+@@ -290,5 +297,5 @@
+         return (json.loads(r[0]), r[1]) if r else (None, None)
+
+-    def approve(self, d, b=None, c=DEFAULT, replace=False):
++    def approve(self, d, b=None, c=DEFAULT, replace=False, ai_before=None):
+         validate(d)
+         n = d[0]
+@@ -327,4 +334,6 @@
+                     (key, n, json.dumps(d), h, json.dumps(c)),
+                 )
++                if ai_before is not None:
++                    autocenter.record(self, key, ai_before, "Diterapkan")
+                 self.q("update employee set active=? where n=?", (key, n))
+                 self.q("insert into job(id,state) values(?,'Antre')", (key,))
+@@ -460,4 +469,10 @@
+                 self.approve(i["d"], b)
+                 i["done"] = True
++                if b:
++                    opts = autocenter.options(self)
++                    if opts["enabled"] and opts["afterImport"]:
++                        autocenter.analyze(
++                            self, self.owner(i["n"]), self.get(i["n"])[1]
++                        )
+             except Exception as e:
+                 i["error"] = (
+@@ -488,4 +503,5 @@
+         self.candidates = []
+         self.previewed = None
++        self.ai_candidates = {}
+         with self.db:
+             self.q("insert into session values(?,?,'aktif')", (self.session, n))
+@@ -504,5 +520,26 @@
+                 raise
+
+-    def candidate(self, b, c=DEFAULT):
++    def photo_layout(self, n):
++        return None
++
++    def stamp_photo(self, n, key):
++        return None
++
++    def proof(self, n, kind, data, b, crop):
++        return design(kind, data, b, crop, True)
++
++    def auto_preview(self, index, c):
++        n = self.owner(self.active[0])
++        b = self.original(self.candidates[index])
++        after, reason = framing.safe_proposal(
++            b, c, autocenter.options(self), self.photo_layout(n)
++        )
++        if not reason:
++            self.ai_candidates[index] = (after, c)
++        view = self.preview(index, after, None if reason else c)
++        view["aiReason"] = reason
++        return view
++
++    def candidate(self, b, c=DEFAULT, trigger=None):
+         need(self.active, "Pilih kru")
+         h = digest(b)
+@@ -514,5 +551,17 @@
+             self.thumbs.append(thumb(b))
+             self.candidates.append(h)
+-        return self.preview(self.candidates.index(h), c)
++        index = self.candidates.index(h)
++        if trigger:
++            # File yang dipilih ulang mungkin sudah punya crop manual yang disetujui.
++            row = self.q(
++                "select c from employee e join revision r on e.active=r.id and e.n=r.n where e.n=? and r.h=?",
++                (self.owner(self.active[0]), h),
++            ).fetchone()
++            if row:
++                c = json.loads(row[0])
++            opts = autocenter.options(self)
++            if opts["enabled"] and opts[trigger]:
++                return self.auto_preview(index, c)
++        return self.preview(index, c)
+
+     def revision(self, key):
+@@ -525,5 +574,5 @@
+         return self.candidate(self.original(row[0]), json.loads(row[1]))
+
+-    def preview(self, index, c):
++    def preview(self, index, c, ai_before=None):
+         need(
+             self.active and type(index) is int and 0 <= index < len(self.candidates),
+@@ -542,7 +591,12 @@
+                 )
+         token = uid()
+-        self.previewed = (token, index, c)
++        if ai_before is None and index in self.ai_candidates:
++            previous, original = self.ai_candidates[index]
++            if c == previous:
++                ai_before = original
++        self.previewed = (token, index, c, ai_before)
+         return dict(
+             token=token,
++            aiBefore=ai_before,
+             index=index,
+             crop=c,
+@@ -565,6 +619,8 @@
+         if token:
+             need(self.previewed and token == self.previewed[0], "Perbarui pratinjau")
+-            _, i, c = self.previewed
+-            self.approve(self.active, self.original(self.candidates[i]), c, True)
++            _, i, c, before = self.previewed
++            self.approve(
++                self.active, self.original(self.candidates[i]), c, True, before
++            )
+         else:
+             with self.db:
+@@ -710,7 +766,18 @@
+                 del self.pending[p]
+
+-    def backup(self, folder):
+-        dst = Path(folder) / ("Cadangan-" + uid())
+-        dst.mkdir()
++    def backup(self, folder, *, checkpoint=False):
++        # Titik crop lokal bergantung pada aset immutable di proyek ini.
++        # Cadangan biasa tetap mandiri dan bisa dipindahkan ke drive lain.
++        if checkpoint:
++            need(Path(folder) == self.root, "Titik crop harus di proyek")
++        dst = Path(folder) / (("Titik-Crop-" if checkpoint else "Cadangan-") + uid())
++        with tempfile.TemporaryDirectory(dir=dst.parent) as staging:
++            pending = Path(staging) / "Simpan"
++            identity.private_dir(pending)
++            self._snapshot(pending, checkpoint)
++            pending.rename(dst)
++        return dst.name
++
++    def _snapshot(self, dst, checkpoint):
+         with contextlib.closing(sqlite3.connect(dst / "studio.sqlite")) as db:
+             self.db.backup(db)
+@@ -720,5 +787,6 @@
+         ):
+             rel = "foto/" + h
+-            write(dst / rel, self.original(h))
++            if not checkpoint:
++                write(dst / rel, self.original(h))
+             files[rel] = h
+         for key, kind, h in self.q(
+@@ -726,4 +794,7 @@
+         ):
+             need(kind in ("front", "board"), "Jenis hasil tidak dikenal")
++            if checkpoint:
++                files[f"hasil/{key}/{kind}.pdf"] = h
++                continue
+             path = self.out(key, kind)
+             if path.is_file():
+@@ -733,6 +804,7 @@
+                     write(dst / rel, data)
+                     files[rel] = h
++        if checkpoint:
++            files = {"crop_v1": files}
+         write(dst / "manifest.json", json.dumps(files).encode())
+-        return dst.name
+
+     def export_plan(self, mode, selection):
+@@ -853,10 +925,5 @@
+
+
+-def restore(src, parent):
+-    src = Path(src).resolve()
+-    files = json.loads((src / "manifest.json").read_text())
+-    dst = Path(parent) / ("Pulih-" + uid())
+-    dst.mkdir()
+-    need("studio.sqlite" in files, "Cadangan tidak lengkap")
++def _restore_files(src, files, dst, checkpoint):
+     for rel, h in files.items():
+         need(
+@@ -867,7 +934,34 @@
+             "Manifest tidak valid",
+         )
+-        b = safe(src, rel).read_bytes()
+-        need(digest(b) == h, "Checksum cadangan salah")
++        shared = checkpoint and rel != "studio.sqlite"
++        path = safe(src.parent if shared else src, rel)
++        cached = shared and rel.startswith("hasil/")
++        if cached and not path.is_file():
++            continue
++        b = path.read_bytes()
++        if digest(b) != h:
++            need(cached, "Checksum cadangan salah")
++            continue  # PDF dapat dirender ulang. Foto asli wajib cocok.
+         write(dst / rel, b)
++
++
++def restore(src, parent):
++    src = Path(src).resolve()
++    manifest = json.loads(safe(src, "manifest.json").read_text())
++    checkpoint = isinstance(manifest, dict) and set(manifest) == {"crop_v1"}
++    if checkpoint:
++        need(
++            re.fullmatch("Titik-Crop-[a-f0-9]{32}", src.name)
++            and (src.parent / "studio.sqlite").is_file(),
++            "Pilih titik crop di dalam proyek asal",
++        )
++    files = manifest["crop_v1"] if checkpoint else manifest
++    need(isinstance(files, dict) and "studio.sqlite" in files, "Cadangan tidak lengkap")
++    dst = Path(parent) / ("Pulih-" + uid())
++    with tempfile.TemporaryDirectory(dir=dst.parent) as staging:
++        pending = Path(staging) / "Pulih"
++        identity.private_dir(pending)
++        _restore_files(src, files, pending, checkpoint)
++        pending.rename(dst)
+     if identity.version(dst) == 2:
+         dst = identity.migrate(dst)
+@@ -892,4 +986,6 @@
+         p = self.p
+         result = None
++        if op == "aiSmoke":
++            return framing.smoke()
+         if op == "info":
+             version = sdk_package.runtime_status(BRIDGE.parent / "runtime")
+@@ -984,5 +1080,12 @@
+             self.p = real
+             return dict(root=str(real.root), state=real.state())
+-        if op == "select":
++        if op == "aiPreview":
++            need(p.previewed and p.previewed[0] == a["token"], "Perbarui pratinjau")
++            _, index, c, _ = p.previewed
++            result = p.auto_preview(index, c)
++        elif op in ("aiSettings", "aiAnalyze", "aiCompare", "aiApply", "aiUndo"):
++            need(not self.camera, "Tutup kamera dahulu")
++            result = autocenter.command(p, op, a)
++        elif op == "select":
+             result = p.select(a["n"], a["retake"], a.get("review") is True)
+         elif op == "revision":
+@@ -1074,5 +1177,5 @@
+             result = dst.name
+         elif op == "manual":
+-            result = p.candidate(photo(Path(a["file"])))
++            result = p.candidate(photo(Path(a["file"])), trigger="afterImport")
+         elif op == "preview":
+             result = p.preview(a["index"], a["crop"])
+@@ -1088,5 +1191,5 @@
+                 "Foto tidak tersedia",
+             )
+-            result = p.candidate(p.original(a["h"]))
++            result = p.candidate(p.original(a["h"]), trigger="afterImport")
+         elif op == "scan":
+             p.scan()
+@@ -1115,5 +1218,7 @@
+                     return self.camera.latest()
+                 need(p.active, "Pilih kru")
+-                result = p.candidate(self.camera.capture(p.session))
++                result = p.candidate(
++                    self.camera.capture(p.session), trigger="afterCapture"
++                )
+             except Exception:
+                 self.stop()
+--- a/studio.ts
++++ b/studio.ts
+@@ -1,3 +1,4 @@
+ import "zone.js";
++import { Center } from "./center";
+ import { Component, HostListener } from "@angular/core";
+ import { bootstrapApplication } from "@angular/platform-browser";
+@@ -17,4 +18,5 @@
+   selector: "tj-studio",
+   imports: [
++    Center,
+     FormsModule,
+     Icon,
+--- a/style.css
++++ b/style.css
+@@ -1383,2 +1383,25 @@
+   }
+ }
++
++/* Auto Center */
++tj-center { display:flex; flex-direction:column; min-height:0; gap:var(--s); flex:1 }
++.preferences tj-center {grid-column:1/-1; min-height:auto}
++.aiForm {padding:0; margin:0; border:none}
++.aiSliders {display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:18px; margin:18px 0}
++.aiSliders input {width:100%}
++.aiGrid {display:grid; grid-template-columns:minmax(0,1fr); gap:var(--s); min-height:0; grid-template-rows:minmax(0,1fr)}
++.aiGrid.split {grid-template-columns:minmax(0,1.1fr) minmax(340px,1fr)}
++.aiGrid td {white-space:normal; overflow-wrap:anywhere}
++.aiGrid .check {width:max-content; max-width:100%}
++.aiWarn {color:var(--warn)}
++.aiPairs {display:grid; grid-template-columns:1fr 1fr; text-align:center}
++.aiPairs h3 {margin:8px 0}
++.aiPairs figure {margin:0 0 10px}
++.aiPairs img {flex:none; margin:auto; max-width:95%; height:clamp(128px,22vh,280px); object-fit:contain}
++.aiPairs figcaption {color:var(--sub); font-size:13px}
++tj-center .inline {flex-wrap:wrap}
++tj-center select {max-width:240px}
++@media (max-width:1100px) {
++  .aiGrid.split {grid-template-columns:minmax(0,1fr)}
++  .aiGrid.split .tablePane {display:none}
++}
+--- a/tools/ui/run.cjs
++++ b/tools/ui/run.cjs
+@@ -11,4 +11,5 @@
+ const out = process.env.TEJO_SHOTS;
+ const baseline = process.argv.includes("--baseline");
++const testAI = process.argv.includes("--ai");
+ const testLive = process.argv.includes("--live");
+ const testExport = process.argv.includes("--export");
+@@ -59,10 +60,12 @@
+   );
+   await page.exposeFunction("invoke", async (op, a) => {
+-    if (testExport && op === "open") {
++    if ((testExport || testAI) && op === "open") {
+       recent ??= execFileSync(
+         process.env.TEJO_PYTHON || "python",
+         [
+           "-c",
+-          "from test_export import ui_project; import sys; print(ui_project(sys.argv[1]))",
++          "from " +
++            (testAI ? "test_ai" : "test_export") +
++            " import ui_project; import sys; print(ui_project(sys.argv[1]))",
+           scratch,
+         ],
+@@ -268,4 +271,9 @@
+     if (!before && !baseline)
+       assert.equal(await page.title(), "Tejo Card Studio · 2.5.0");
++    if (testAI) {
++      await require("./ai.cjs")({ page, click, see, shot });
++      assert.deepEqual(errors, []);
++      return;
++    }
+     if (testLive) {
+       await require("./live.cjs")({ page, click, key, see, shot, timings });

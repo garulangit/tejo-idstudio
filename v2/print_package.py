@@ -112,7 +112,14 @@ def estimates(rows):
     return sizes
 
 
-def instructions(count, selected):
+def instructions(count, selected, pages=None):
+    def size(k, default):
+        if not pages:
+            return default
+        return " × ".join(
+            f"{pages[k][field]:.3f}".replace(".", ",") for field in ("w", "h")
+        )
+
     lines = [
         f"Cakupan proyek: {count} kru.",
         "Isi: " + ", ".join(k for k in OUTPUTS if k in selected) + ".",
@@ -121,9 +128,9 @@ def instructions(count, selected):
     if any(
         "idcard" in k or k.startswith("belakang-") or k == "dupleks" for k in selected
     ):
-        lines.append("ID Card: 84,355 × 129,872 mm.")
+        lines.append("ID Card: " + size("front", "84,355 × 129,872") + " mm.")
     if any("idboard" in k for k in selected):
-        lines.append("ID Board: 190,906 × 129,881 mm.")
+        lines.append("ID Board: " + size("board", "190,906 × 129,881") + " mm.")
     if any(k.startswith("belakang-") for k in selected):
         lines.append("Master belakang sama untuk seluruh ID Card.")
     if "dupleks" in selected:
@@ -149,7 +156,7 @@ def _append_page(target, source):
     target.xref_set_key(copied, "Group", f"<</S/Transparency/CS {ref}>>")
 
 
-def build_archive(tmp, rows, selected, progress):
+def build_archive(tmp, rows, selected, progress, custom_back=None, pages=None):
     names = filenames(rows, selected)
     with (
         ExitStack() as stack,
@@ -180,7 +187,7 @@ def build_archive(tmp, rows, selected, progress):
 
         duplex = combined.get("dupleks")
         if duplex is not None or any(k.startswith("belakang-") for k in selected):
-            back = R.source(R.M["templates"]["back"]).read_bytes()
+            back = custom_back or R.source(R.M["templates"]["back"]).read_bytes()
             master = add("belakang", None, back, duplex is not None, stack)
 
         for i, row in enumerate(rows):
@@ -211,7 +218,7 @@ def build_archive(tmp, rows, selected, progress):
             path = tmp.parent / (key + ".pdf")
             doc.save(path, garbage=3, deflate=True)
             z.write(path, names[key, None])
-        z.writestr("Cetak.txt", instructions(len(rows), selected))
+        z.writestr("Cetak.txt", instructions(len(rows), selected, pages))
 
     with zipfile.ZipFile(tmp) as z:
         if (

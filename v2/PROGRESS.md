@@ -1,3 +1,7 @@
+# Tejo Card Studio 2.5.0 · Pengujian internal
+
+[Panduan koreksi dan migrasi](docs/2.5/CATATAN-RILIS.md) · [Uji lapangan](docs/2.5/LAPANGAN.md). Bukti versi terdahulu di bawah ini bersifat historis.
+
 # v2-rebuild
 Basis work 77c44b7e6ef3cb9776e60c4c1d4a77c3c68945da. V1 memakai Vue, FastAPI, persetujuan dan rekonsiliasi SQLite. Aset dan aplikasi lama tetap terpisah.
 Audit WindowsPhotobooth 7b38cf2 (native/edsdk-bridge, electron/main dan preload, camera.service dan package). Pola yang diambil adalah EVF persisten, proses kamera terpisah, perintah lewat preload dan JPEG dari transfer. Risiko utama adalah callback tanpa identitas setelah putus. Sesi baru harus memutus proses lama. Tidak mengambil kode atau binary referensi.
@@ -107,3 +111,25 @@ Branch v2.4-production setelah merge PR #5. Tes baru membandingkan halaman duple
 Versi 2.4.0. Lokal dengan Python 3.12, Node 24 dan Chromium. PASS 40/40 hash KIT, tools/check_kit.py, npm run lint, npm run build, npm test (46 tes), 1 tes Node dan PTP sintetis. Tes sepuluh sesi mencocokkan 10 JPEG unik, sesi, revisi dan 20 PDF setelah buka ulang. Saat EVF terus terputus, UI berhenti setelah 3 percobaan pada jalur yang sama. Satu perintah per kegagalan transfer, 0 pengulangan. Tes Playwright alur operator dan ekspor lulus pada 7 konfigurasi dalam dua tema. Lihat [QA](QA.md) dan [catatan rilis](docs/2.4/CATATAN-RILIS.md).
 
 Tidak ada dependensi tambahan. Sertakan panduan, checklist, catatan rilis, QA dan 8 tangkapan aplikasi berdata sintetis dalam ZIP. Verifikasi SHA-256, isi unduhan dan eksekusi ulang di Actions pada SHA PR. Hasil lengkap dan tautan artifact dicatat di PR. Seluruh 11 skenario [lapangan](docs/2.4/LAPANGAN.md) NOT RUN. Izin adaptasi logo dan kebijakan signing belum diputuskan Bos. Tanpa merge atau rilis produksi oleh agen.
+
+## Skema 3
+Kolom employee.n dan kunci relasi aktif memakai UUID. employee.nik berindeks unik NOCASE. Riwayat revision.d menyimpan teks pada saat persetujuan. Job dan artifact mengikuti ID revisi. Transfer dan capture mengikuti sesi. Pencarian NIK masih tersedia di batas UI. Pemilihan massal dikosongkan setelah koreksi. Skema lama dibuka melalui salinan. Lihat QA.md untuk uji sumber asli.
+
+## Versi 2.6.0
+Tonggak sebelumnya bcb4455730d2f09273f5a3ec380bf8efef30a399. [Windows dan Linux](https://github.com/garulangit/tejo-idstudio/actions/runs/53039558184) lulus. SHA-256 ZIP portable CB6546A91D46E742E087DDDE33BA6DBED4DBAF9078460CD7C124D6BB1E976039. Bukti 2.5 tetap di docs/2.5.
+
+Skema 4 menyimpan blob media berdasarkan SHA-256, manifest immutable, draf, versi per UUID dan versi per revisi. API worker dijembatani ops.json dan preload.cjs. Versi desain lama tanpa assignment tetap memakai jalur renderer asli. Cakupan kosong pada applyLayout berarti semua kru. Worker memberi token pratinjau terikat proyek, UID, versi dan revisi sebelum menerima konfirmasi.
+
+## Auto Center · 2.5 dan 2.6
+
+Bos menyetujui OpenCV Headless, NumPy, YuNet ONNX dan dependensi pendukung. Model 2023mar diverifikasi terhadap pointer Git LFS resmi. Kode bersama di framing.py, autocenter.py dan center.ts memproses foto satu per satu. Penulisan tetap di worker. build.ps1 menyertakan model dan lisensi. Jalankan tools/prepare25.py pada checkout bersih terpisah di bcb4455730d2f09273f5a3ec380bf8efef30a399 untuk menghasilkan paket skema 3 dengan AI dari PR yang sama. tools/ai25.patch memuat penyesuaian integrasi khusus berkas tonggak awal. Versi 2.6 langsung memakai skema 4 dan renderer template. Dua paket tetap bernama sesuai tonggaknya. Bedakan hasil lama dan baru lewat ID run dan SHA256SUMS.txt.
+
+## PR #7 · Koreksi setelah audit bd5669b
+
+Sebelum perbaikan, 20 tes fokus lama lulus dan 4 regresi baru gagal (Undo, fitur nonaktif, lokasi cadangan dan batch campuran). Apply mengabaikan crop identik dan memvalidasi pengaturan dalam transaksi. Undo tetap tersedia. Titik-Crop menyimpan DB dan manifest privat di dalam proyek. Pemulihan memeriksa hash foto asal. Cadangan lengkap tetap terpisah. Koreksi dan template juga menyimpan cadangan otomatis di dalam proyek. Penyesuaian 2.5 mengikuti tools/ai25.patch. Tidak ada perubahan pada transport kamera atau dependensi.
+
+Uji lokal pada kedua versi memakai fixture dari 2bf82e1. Masing-masing jalur migrasi proyek dan pemulihan cadangan memeriksa 12 UUID, 11 hash, 10 foto aktif, dua kru tanpa foto, pertukaran NIK dan 20 PDF simulasi. Bukti Windows dan checksum final mengikuti run di PR. Akses laptop operator serta izin cadangan lama tetap harus diperiksa di lapangan.
+
+### UUID v2.6
+
+UUID template baru berada di siku kanan bawah Card dan Board dengan opasitas 40% tanpa kotak latar. Cek gambar uuid-card-300dpi.png dan uuid-board-300dpi.png sebelum cetak. Pemeriksaan raster mengungkap subset Poppins NIK digunakan ulang sehingga sebagian glif hilang walaupun pencarian PDF berhasil. Buka ulang PDF preset di memori sebelum menambahkan lapisan. Tes mencocokkan seluruh 36 glif, batas tinta sesudah simpan dan render 300 dpi serta jumlah objek gambar vektor terhadap desain acuan. Hasil fisik tetap perlu cetak uji.

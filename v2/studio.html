@@ -34,7 +34,7 @@
         }
       </span>
     } @else {
-      <span class="muted">Versi 2.4.0</span><span class="grow"></span
+      <span class="muted">Versi 2.6.0</span><span class="grow"></span
       ><tj-icon name="folder" /> Penyimpanan lokal
     }
     <button
@@ -112,7 +112,7 @@
               </button>
             }
           </div>
-        } @else if (u.tab === "Data Kru" && !u.edit.length && !u.showingRows) {
+        } @else if (u.tab === "Data Kru" && !u.edit.length && !u.showingRows && !u.mass) {
           <button (click)="u.startEdit()">
             <tj-icon name="plus" />Tambah kru
           </button>
@@ -120,6 +120,7 @@
             Impor master
           </button>
         } @else if (u.tab === "Tinjau") {
+          @if(!u.center){<button (click)="u.center=true" [disabled]="u.identityLocked">Auto Center Massal</button>}
           <b>{{ s.inbox.length }} foto perlu cek · {{ u.done }} disetujui</b>
         }
       }
@@ -239,6 +240,8 @@
             autocomplete="off"
           >
             <h2>{{ u.original ? "Sunting kru" : "Tambah kru" }}</h2>
+            @if(u.original){<p>{{u.before.join(" · ")}}</p>
+            @if(u.portrait){<img [src]="u.portrait" height="90" alt="Foto sebelum sunting" />}}
             <div class="pairs">
               @for (
                 label of [
@@ -257,7 +260,7 @@
                   }}<input
                     [id]="'field' + i"
                     [name]="'d' + i"
-                    [readonly]="i === 0 && !!u.original"
+
                     [required]="i < 4"
                     [spellcheck]="false"
                     [(ngModel)]="u.edit[i]"
@@ -270,7 +273,45 @@
             </div>
           </form>
         } @else {
-          <tj-crew /><tj-formats />
+          @if(u.mass){
+            <section class="panel scroll">
+              <div class="inline"><h2>Koreksi Massal</h2>
+                <button (click)="u.mass=false;u.resetSelection()">Kembali</button></div>
+              <p>Gunakan teks untuk NIK. Nama, jabatan dan operator wajib. Kosongkan divisi atau nama cetak untuk menghapusnya. Lewati baris yang tidak berubah.</p>
+              <div class="inline">
+                <button (click)="u.manage('sheet')">Unduh Excel</button>
+                <button (click)="u.manage('reviewChanges')">Impor dan validasi</button>
+                <button (click)="u.manage('history')">Riwayat Koreksi</button>
+                <button (click)="u.manage('recap')">Rekap Excel</button>
+              </div>
+              @if(u.reviewBatch?.issues;as problems){
+                <p>{{problems.length}} konflik · Tidak ada perubahan diterapkan</p>
+                <button (click)="u.manage('issues')">Unduh laporan</button>
+                @for(item of problems;track $index){<p>Baris {{item.line}} · {{item.reason}}</p>}
+              } @else if(u.reviewBatch; as b){
+                <p>{{b.rows.length}} berubah · {{b.same}} tetap · 0 konflik</p>
+                <button class="primary" [disabled]="!b.rows.length || u.busy" (click)="u.manage('applyChanges')">Terapkan</button>
+              }
+              @if(u.log.length || u.reviewBatch?.rows.length){
+                <input type="search" placeholder="Filter NIK, nama, UID" [(ngModel)]="u.compareQuery"/>
+              }
+              @for(row of u.comparisons; track $index){
+                <article class="panel">
+                  <b>{{row.line}} {{row.at}} {{row.source}} · {{row.uid}}</b>
+                  @if(u.compareUid===row.uid && u.portrait){<img [src]="u.portrait" height="140" alt="Foto pembanding"/>}
+                  <p>{{row.old.join(" · ")}} → {{row.new.join(" · ")}}</p>
+                  <button (click)="u.comparePhoto(row.uid)">Lihat foto {{row.old[0]}}</button>
+                  @if(row.batch){
+                    <button (click)="u.manage('undo',row.batch,row.uid)">Urungkan satu</button>
+                    <button (click)="u.manage('undo',row.batch)">Urungkan batch</button>
+                  }
+                </article>
+              }
+            </section>
+          } @else {
+            <div class="inline"><button (click)="u.mass=true">Koreksi Massal</button></div>
+            <tj-crew /><tj-formats />
+          }
         }
       }
       @case ("Foto") {
@@ -307,8 +348,9 @@
             sebelum menyimpan.
           </div>
         }
-        <tj-crew />
+        @if(u.center){<tj-center/>}@else{<tj-crew />}
       }
+      @case ("Template") { <tj-editor/> }
       @case ("Produksi") {
         <tj-export />
       }
@@ -326,6 +368,7 @@
             </div>
           </section>
           <tj-camera />
+          @if(u.s){<tj-center [settings]="true"/>}
           <section>
             <h2>Canon EDSDK</h2>
             <p>
@@ -403,8 +446,9 @@
           <section>
             <h2>Pulihkan ke folder baru</h2>
             <p>
-              Pilih folder Cadangan-…, lalu lokasi pemulihan. Aplikasi akan
-              memeriksa checksum dan membuka salinan.
+              Pilih Cadangan-… atau Titik-Crop-… lalu lokasi pemulihan.
+              Titik crop membutuhkan foto asli di proyek. Untuk salinan lengkap
+              gunakan Cadangkan sekarang.
             </p>
             <button (click)="u.open('restore')">Pulihkan cadangan</button>
           </section>
@@ -448,7 +492,7 @@
         <section class="scroll">
           <img src="brand/tejo-light.svg" width="72" height="72" alt="" />
           <h2>Tejo Card Studio</h2>
-          <p>Versi 2.4.0 · Windows x64</p>
+          <p>Versi 2.6.0 · Windows x64</p>
           <p>
             Studio foto dan produksi kartu identitas kru Trans Jogja · PT AMI
           </p>

@@ -10,6 +10,7 @@ const assert = require("node:assert/strict");
 const before = process.argv.includes("--before");
 const out = process.env.TEJO_SHOTS;
 const baseline = process.argv.includes("--baseline");
+const testAI = process.argv.includes("--ai");
 const testLive = process.argv.includes("--live");
 const testExport = process.argv.includes("--export");
 const sizes = [
@@ -58,12 +59,17 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     pending.shift()(JSON.parse(line)),
   );
   await page.exposeFunction("invoke", async (op, a) => {
-    if (testExport && op === "open") {
+    if (
+      (testAI || testExport || process.argv.includes("--editor")) &&
+      op === "open"
+    ) {
       recent ??= execFileSync(
         process.env.TEJO_PYTHON || "python",
         [
           "-c",
-          "from test_export import ui_project; import sys; print(ui_project(sys.argv[1]))",
+          "from " +
+            (testAI ? "test_ai" : "test_export") +
+            " import ui_project; import sys; print(ui_project(sys.argv[1]))",
           scratch,
         ],
         { encoding: "utf8" },
@@ -93,6 +99,8 @@ async function run(browser, [width, height, deviceScaleFactor]) {
         : "sample/Dummy_600_Karyawan.xlsx";
       if (a.merge) a.folder = "sample";
     }
+    if (["sheet", "reviewChanges"].includes(op))
+      a.file = path.join(scratch, "Koreksi.xlsx");
     if (op === "manual") a.file = "sample/Photos/000002.jpg";
     if (op === "unwatch") op = "watch";
     const start = performance.now();
@@ -264,7 +272,58 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     await page.goto("http://127.0.0.1/index.html");
     await page.locator(".formats button").first().waitFor();
     if (!before && !baseline)
-      assert.equal(await page.title(), "Tejo Card Studio · 2.4.0");
+      assert.equal(await page.title(), "Tejo Card Studio · 2.6.0");
+    if (testAI) {
+      await require("./ai.cjs")({ page, click, see, shot });
+      assert.deepEqual(errors, []);
+      return;
+    }
+    if (process.argv.includes("--editor")) {
+      await click("Buka proyek");
+      await page.locator("#search:focus").waitFor();
+      await click("Template");
+      const ready = async () => {
+        await page.locator(".sheet img").waitFor();
+        await see("Pratinjau renderer");
+      };
+      await ready();
+      await shot("template");
+      await click("ID Board");
+      await ready();
+      await shot("board");
+      await click("UUID");
+      await page.waitForFunction(
+        () => document.querySelector(".viewport").scrollLeft > 0,
+      );
+      await shot("uuid");
+      await click("ID Card");
+      await ready();
+      const box = page.locator(".layer.selected");
+      const position = await box.boundingBox();
+      await page.mouse.move(position.x + 20, position.y + 3);
+      await page.mouse.down();
+      await page.mouse.move(position.x + 20, position.y - 7, { steps: 4 });
+      await page.mouse.up();
+      assert((await box.boundingBox()).y < position.y);
+      await click("Urungkan");
+      await ready();
+      await click("+ Teks isian");
+      await page.getByLabel("Isi teks").fill("ID {nik}");
+      await page.getByLabel("X mm", { exact: true }).fill("5");
+      await click("Pratinjau");
+      await ready();
+      await shot("isian");
+      await click("Simpan versi");
+      await see(/Versi tersimpan/);
+      await click("Terapkan");
+      await see(/Tetap periksa penerapan/);
+      await click("Lanjutkan");
+      await see(/Pastikan crop dan UUID/);
+      await click("Lanjutkan");
+      await see(/Diterapkan/);
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (testLive) {
       await require("./live.cjs")({ page, click, key, see, shot, timings });
       assert.deepEqual(errors, []);
@@ -302,6 +361,53 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     await page.getByLabel("Nama proyek").fill("Koridor Malioboro");
     await page.getByRole("checkbox", { name: /latihan/i }).check();
     await click(/Buat proyek dan pilih folder/i);
+    if (process.argv.includes("--identity")) {
+      await page.locator("#title:focus").waitFor();
+      await click("Tambah kru");
+      await page.locator("#field0:focus").waitFor();
+      for (const [i, field] of ["000007", "Rini", "Pramudi", "AMI"].entries())
+        await page.locator("#field" + i).fill(field);
+      await click("Simpan data");
+      await see("000007");
+      await see("Kru tersimpan");
+      await click("Koreksi Massal");
+      await click("Unduh Excel");
+      // "Tersimpan <tanggal>" adalah status proyek, bukan bukti Excel selesai.
+      await page
+        .locator("footer")
+        .getByText("Tersimpan", { exact: true })
+        .waitFor();
+      assert(timings.some(([op]) => op === "sheet"));
+      const change = (value) =>
+        execFileSync(process.env.TEJO_PYTHON || "python", [
+          "-c",
+          "import openpyxl,sys; p=sys.argv[1]; b=openpyxl.load_workbook(p); b.active['F2']=sys.argv[2]; b.save(p)",
+          path.join(scratch, "Koreksi.xlsx"),
+          value,
+        ]);
+      change("NIK salah");
+      await click("Impor dan validasi");
+      await see(/1 konflik/);
+      await shot("konflik");
+      change("000008");
+      await click("Impor dan validasi");
+      await see(/1 berubah/);
+      await shot("koreksi");
+      await click("Terapkan");
+      await click("Lanjutkan");
+      await see(/1 perubahan • Cadangan-/);
+      await click("Riwayat Koreksi");
+      await see("Urungkan satu");
+      await shot("riwayat");
+      await click("Urungkan satu");
+      await click("Lanjutkan");
+      await see(/1 perubahan • Cadangan-/);
+      await button("Urungkan satu").waitFor({ state: "hidden" });
+      await click("Kembali");
+      await see("000007");
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (before) {
       await click("Muat data kru");
       await click(/Proses semua valid.*600/);

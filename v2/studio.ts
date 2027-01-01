@@ -1,4 +1,6 @@
+import { Center } from "./center";
 import "zone.js";
+import { Editor } from "./editor";
 import { Component, HostListener } from "@angular/core";
 import { bootstrapApplication } from "@angular/platform-browser";
 import { FormsModule } from "@angular/forms";
@@ -16,6 +18,8 @@ import { View, steps, utilities } from "./session";
 @Component({
   selector: "tj-studio",
   imports: [
+    Center,
+    Editor,
     FormsModule,
     Icon,
     Formats,
@@ -51,10 +55,12 @@ class Studio extends View {
           s.crew.length + " kru",
           s.crew.length - u.done + " belum foto",
           s.inbox.length + u.flagged + " perlu cek",
+          "Desain cetak",
           u.ready + " siap cetak",
         ]
       : [
           "Mulai di sini",
+          "Buka proyek",
           "Buka proyek",
           "Buka proyek",
           "Buka proyek",
@@ -68,6 +74,7 @@ class Studio extends View {
       !!s?.crew.length,
       !!s?.crew.length && s.crew.length === this.u.done,
       !!this.u.done && !this.u.flagged && !s?.inbox.length && !this.u.queued,
+      false,
       !!this.u.done && s?.exported.length === s?.crew.length,
     ];
   }

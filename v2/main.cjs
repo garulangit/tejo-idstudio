@@ -58,7 +58,25 @@ async function run(event, op, args = {}) {
   }
   delete a.file;
   delete a.source;
+  delete a.consent;
   delete a.folder;
+  if (op === "importLayout" || op === "importArt") {
+    const extensions =
+      op === "importArt" ? ["pdf", "jpg", "jpeg", "png"] : ["zip"];
+    a.file = (
+      await dialog.showOpenDialog(win, {
+        properties: ["openFile"],
+        filters: [{ name: "Template", extensions }],
+      })
+    ).filePaths[0];
+    if (!a.file) return;
+  }
+  if (op === "exportLayout") {
+    a.file = (
+      await dialog.showSaveDialog(win, { defaultPath: "Template.zip" })
+    ).filePath;
+    if (!a.file) return;
+  }
   if (op === "info")
     return {
       ...(await rpc(op)),
@@ -92,6 +110,28 @@ async function run(event, op, args = {}) {
     a.source = await folder("Pilih cadangan");
     if (!a.source) return;
   }
+  if (op === "reviewChanges") {
+    a.file = (
+      await dialog.showOpenDialog(win, {
+        properties: ["openFile"],
+        filters: [{ name: "Koreksi Massal", extensions: ["xlsx"] }],
+      })
+    ).filePaths[0];
+    if (!a.file) return;
+  }
+  if (op === "issues" || op === "recap" || op === "sheet") {
+    a.file = (
+      await dialog.showSaveDialog(win, {
+        defaultPath:
+          op === "issues"
+            ? "Konflik.xlsx"
+            : op === "sheet"
+              ? "Koreksi.xlsx"
+              : "Rekap.xlsx",
+      })
+    ).filePath;
+    if (!a.file) return;
+  }
   if (op === "manual" || op === "inspect") {
     a.file = (
       await dialog.showOpenDialog(win, {
@@ -108,9 +148,15 @@ async function run(event, op, args = {}) {
     if (!a.file) return;
   }
   if (
-    ["create", "restore", "production", "watch", "backup", "export"].includes(
-      op,
-    ) ||
+    [
+      "create",
+      "restore",
+      "production",
+      "watch",
+      "backup",
+      "export",
+      "originals",
+    ].includes(op) ||
     (op === "open" && !a.folder) ||
     (op === "inspect" && a.merge)
   ) {
@@ -157,6 +203,19 @@ async function run(event, op, args = {}) {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   } else data = await rpc(op, a);
+  if (op === "open" && data?.migration) {
+    const { count, photos, dest, mb } = data.migration;
+    const answer = await dialog.showMessageBox(win, {
+      type: "question",
+      buttons: ["Batal", "Buat salinan"],
+      defaultId: 0,
+      cancelId: 0,
+      message: "Migrasi proyek v2.4 atau v2.5",
+      detail: `${count} kru • ${photos} foto • perlu sekitar ${mb} MB\nSalinan kerja: ${dest}\nCadangan disimpan di samping proyek asli.`,
+    });
+    if (answer.response !== 1) return;
+    data = await rpc(op, { ...a, consent: true });
+  }
   if (op === "scan") lastScan = data;
   if (
     ["watch", "connect", "open", "restore", "create", "production"].includes(op)
@@ -183,7 +242,7 @@ async function run(event, op, args = {}) {
     output = undefined;
     delete data.root;
   }
-  if (["backup", "export"].includes(op)) output = a.folder;
+  if (["backup", "export", "originals"].includes(op)) output = a.folder;
   if (data?.state) dirty = true;
   if (data?.state) {
     const s = data.state,
@@ -298,11 +357,27 @@ app
         if (i === 99) throw Error("UI gagal");
         await new Promise((r) => setTimeout(r, 150));
       }
+      const exposed = await win.webContents.executeJavaScript(
+        "Object.keys(window.tj)",
+      );
+      if (Object.keys(require("./ops.json")).some((k) => !exposed.includes(k)))
+        throw Error("Perintah desktop tidak lengkap");
+      const ai = await rpc("aiSmoke");
+      if (
+        ai.faces !== 1 ||
+        ai.score < 0.85 ||
+        ai.opencv !== "4.14.0" ||
+        ai.numpy !== "2.6.0" ||
+        ai.model !==
+          "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+      )
+        throw Error("Smoke AI gagal");
+      console.log("PASS YuNet CPU", JSON.stringify(ai));
       if (app.isPackaged && !(await rpc("info")).canon)
         throw Error("Bridge Canon hilang");
       if (
         !(await win.webContents.executeJavaScript(
-          "document.title.includes('Tejo Card Studio') && document.querySelectorAll('nav .stop').length === 5 && document.querySelector('.brand img').naturalWidth > 0",
+          "document.title.includes('Tejo Card Studio') && document.querySelectorAll('nav .stop').length === 6 && document.querySelector('.brand img').naturalWidth > 0",
         ))
       )
         throw Error("Navigasi atau identitas tidak termuat");
@@ -358,6 +433,19 @@ app
         throw Error("Riwayat gagal");
       await rpc("revision", { id: review.result.history[0] });
       await rpc("finish");
+      const sheet = path.join(temp, "Koreksi.xlsx");
+      await rpc("sheet", { file: sheet });
+      const checked = await rpc("reviewChanges", { file: sheet });
+      if (checked.result.same !== 1 || checked.result.rows.length)
+        throw Error("Snapshot Excel salah");
+      const spec = (await rpc("library")).result.default;
+      const uid = state.owners[d[0]];
+      const view = await rpc("layoutPreview", { spec, uid, kind: "front" });
+      if (!view.result.image || view.result.missing)
+        throw Error("Preview UUID gagal");
+      const version = (await rpc("saveLayout", { spec, draft: false })).result;
+      if ((await rpc("readLayout", { id: version })).result.name !== spec.name)
+        throw Error("Versi template gagal");
       console.log("PASS desktop");
       app.exit(0);
     }

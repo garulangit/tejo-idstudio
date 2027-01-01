@@ -6,6 +6,30 @@ type State = {
   name: string;
   sim: boolean;
   crew: Crew[];
+  owners: Record<string, string>;
+  aiSettings: {
+    enabled: boolean;
+    afterCapture: boolean;
+    afterImport: boolean;
+    zoom: boolean;
+    horizontal: number;
+    vertical: number;
+    proportion: number;
+    headroom: number;
+  };
+  aiDefaults: State["aiSettings"];
+  ai: Record<
+    string,
+    | {
+        token: string | null;
+        reason: string;
+        action: string | null;
+        undo: boolean;
+      }
+    | undefined
+  >;
+  attended: string[];
+  corrected: string[];
   exported: string[];
   present: number;
   inbox: string[];
@@ -16,6 +40,8 @@ type Preview = {
   index: number;
   count: number;
   crop: number[][];
+  aiBefore?: number[][];
+  aiReason?: string;
   images: string[];
   token: string;
   photo: string;
@@ -29,7 +55,14 @@ declare global {
   }
 }
 
-export const steps = ["Proyek", "Data Kru", "Foto", "Tinjau", "Produksi"];
+export const steps = [
+  "Proyek",
+  "Data Kru",
+  "Foto",
+  "Tinjau",
+  "Template",
+  "Produksi",
+];
 export const utilities = [
   "Pengaturan",
   "Cadangan dan Pemulihan",
@@ -200,6 +233,7 @@ export class Session {
   batch = "";
   filter = "";
   sheet = 0;
+  center = false;
   cropSide = 0;
   showLive = false;
   revision = "";
@@ -249,10 +283,12 @@ export class Session {
         ? "Menunggu foto"
         : c[1];
   }
+  layoutDirty = false;
   get pendingWork() {
     return (
       this.busy ||
       this.running ||
+      this.layoutDirty ||
       this.exporting ||
       !!this.question ||
       !!this.active ||
@@ -282,6 +318,13 @@ export class Session {
       !(await this.ask("Tutup formulir tanpa menyimpan perubahan?"))
     )
       return;
+    if (this.layoutDirty && t !== this.tab) {
+      if (
+        !(await this.ask("Tinggalkan perubahan template tanpa menyimpan draf?"))
+      )
+        return;
+      this.layoutDirty = false;
+    }
     if (!this.s && steps.indexOf(t) > 0) {
       this.err = "Buat atau buka proyek di tahap 01 terlebih dahulu.";
       return;
@@ -292,6 +335,7 @@ export class Session {
     }
     this.nextDetect = 0;
     this.newProject = false;
+    this.center = false;
     this.tab = t;
     this.edit = [];
     this.query = this.filter = this.notice = this.err = "";
@@ -353,6 +397,9 @@ export class Session {
       op === "create" ? { name: this.name.trim(), sim: this.sim } : {},
     );
     if (!r?.state) return;
+    this.reviewBatch = null;
+    this.log = [];
+    this.mass = false;
     this.location = r.location || r.root;
     this.rows = [];
     this.batch =
@@ -417,16 +464,30 @@ export class Session {
     const matches = all.filter(
       (c) =>
         !this.filter ||
-        (this.filter === "masalah"
-          ? this.problem(c)
-          : this.filter === "disetujui"
-            ? !!c[2]
-            : this.status(c) === this.filter),
+        (this.filter === "ai"
+          ? !!this.s?.ai[this.s.owners[c[0][0]]]?.undo
+          : this.filter === "aicheck"
+            ? !!this.s?.ai[this.s.owners[c[0][0]]]?.token
+            : this.filter === "hadir"
+              ? this.s?.attended.includes(this.s.owners[c[0][0]])
+              : this.filter === "absen"
+                ? !this.s?.attended.includes(this.s.owners[c[0][0]])
+                : this.filter === "koreksi"
+                  ? this.s?.corrected.includes(this.s.owners[c[0][0]])
+                  : this.filter === "masalah"
+                    ? this.problem(c)
+                    : this.filter === "disetujui"
+                      ? !!c[2]
+                      : this.status(c) === this.filter),
     );
     const exact = matches.filter(([d]) => d[0].toLowerCase() === q);
     return exact.length
       ? exact
-      : matches.filter(([d]) => d.join(" ").toLowerCase().includes(q));
+      : matches.filter(
+          ([d]) =>
+            d.join(" ").toLowerCase().includes(q) ||
+            this.s?.owners[d[0]]?.includes(q),
+        );
   }
   zone = inject(NgZone);
   constructor() {
@@ -628,7 +689,10 @@ export class Session {
     if (!this.pv || this.busy) return;
     const crop = this.pv.crop.map((c) => [...c]);
     if (k === -1) crop[j] = [1, 0.5, 0.5, 0];
-    else crop[j][k] = v;
+    else {
+      crop[j][k] = v;
+      if (k === 0) crop[j][4] = 1;
+    }
     this.picture("preview", { index: this.pv.index, crop });
   }
 
@@ -748,7 +812,26 @@ export class Session {
       this.focus("field" + missing);
       return;
     }
-    if (await this.call("edit", { d: this.edit, original: this.original })) {
+    if (
+      this.original &&
+      !(await this.ask(
+        "Simpan perubahan " +
+          this.before.join(" · ") +
+          " → " +
+          this.edit.join(" · ") +
+          "?",
+      ))
+    )
+      return;
+    if (
+      await this.call("edit", {
+        d: this.edit,
+        original: this.original,
+        uid: this.editUid,
+        before: this.before,
+      })
+    ) {
+      this.resetSelection();
       this.edit = [];
       this.notice = "Kru tersimpan";
     }
@@ -785,9 +868,90 @@ export class Session {
     }
   }
 
+  before: string[] = [];
+  editUid = "";
+  portrait = "";
+  mass = false;
+  compareQuery = "";
+  compareUid = "";
+  get comparisons() {
+    const q = this.compareQuery.trim().toLowerCase();
+    return (this.reviewBatch?.rows || this.log).filter((row: any) =>
+      [row.uid, ...row.old, ...row.new].join(" ").toLowerCase().includes(q),
+    );
+  }
+  reviewBatch: any = null;
+  log: any[] = [];
+  resetSelection() {
+    this.selection = [];
+    this.rows = [];
+    this.reviewBatch = null;
+    this.log = [];
+    this.portrait = "";
+    this.compareQuery = "";
+  }
+  async comparePhoto(uid: string) {
+    this.portrait = "";
+    const r = await this.call("portrait", { uid });
+    this.compareUid = uid;
+    if (r?.result) this.portrait = "data:image/jpeg;base64," + r.result;
+  }
+  async manage(
+    op:
+      | "issues"
+      | "sheet"
+      | "recap"
+      | "reviewChanges"
+      | "applyChanges"
+      | "history"
+      | "undo"
+      | "originals",
+    batch = "",
+    uid = "",
+  ) {
+    if (
+      op === "originals" &&
+      !(await this.ask(
+        "ZIP pribadi berisi foto asli tanpa crop. Jangan kirim ke percetakan. Lanjutkan untuk " +
+          (this.scope === "selected" ? "pilihan" : "semua foto") +
+          "?",
+      ))
+    )
+      return;
+    if (
+      (op === "applyChanges" || op === "undo") &&
+      !(await this.ask(
+        "Buat cadangan dan " +
+          (op === "undo" ? "urungkan koreksi" : "terapkan seluruh perubahan") +
+          "?",
+      ))
+    )
+      return;
+    if (op === "reviewChanges" || op === "history") this.resetSelection();
+    const r = await this.call(op, {
+      batch,
+      uid,
+      report: true,
+      token: this.reviewBatch?.token,
+      confirmed: true,
+      mode: this.scope,
+      selection: this.selection,
+    });
+    if (!r) return;
+    if (op === "reviewChanges") this.reviewBatch = r.result;
+    else if (op === "history") this.log = r.result;
+    else if (op === "applyChanges" || op === "undo") {
+      this.resetSelection();
+      this.notice = r.result.count + " perubahan • " + r.result.backup;
+    } else this.notice = "Tersimpan " + (r.result || "");
+  }
   startEdit(c?: Crew) {
     this.original = c?.[0][0] || "";
     this.edit = c ? c[0].slice() : ["", "", "", "", "", ""];
+    this.before = this.edit.slice();
+    this.editUid = this.s?.owners[this.original] || "";
+    this.portrait = "";
+    if (c?.[2]) void this.comparePhoto(this.editUid);
     this.focus(this.original ? "field1" : "field0");
   }
   async key(e: KeyboardEvent) {
@@ -806,7 +970,7 @@ export class Session {
       !target.matches("input,select,textarea")
     )
       e.preventDefault();
-    if (e.repeat || this.busy || this.running) return;
+    if (e.repeat || this.busy || this.running || this.center) return;
     if (e.key === "Escape") {
       if (target.matches("input,textarea,select,[contenteditable]")) return;
       e.preventDefault();

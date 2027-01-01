@@ -203,7 +203,9 @@ os._exit(17)"""
             w.call("edit", {"d": D})
         changed = [*D]
         changed[1] = "Sunting"
-        w.call("edit", {"d": changed, "original": D[0]})
+        w.call(
+            "edit", {"d": changed, "original": D[0], "uid": p.owner(D[0]), "before": D}
+        )
         self.assertEqual(p.get(D[0])[0], changed)
 
     def test_late_eos(self):

@@ -45,6 +45,8 @@
         <option value="changed">Revisi berubah</option>
         <option value="selected">Terpilih ({{ u.selection.length }})</option>
       </select>
+      <select aria-label="Pilihan cepat" [(ngModel)]="preset"><option value="">Ekspor Kustom</option><option value="idcard">ID Card JPG</option><option value="idboard">ID Board JPG</option><option value="paket">Paket Percetakan JPG</option></select>
+      <button [disabled]="s.sim || u.busy || u.scope==='changed'" (click)="u.manage('originals')">Foto Asli</button>
       <button (click)="u.call('show')">
         <tj-icon name="folder" />Buka folder
       </button>

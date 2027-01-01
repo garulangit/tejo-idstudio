@@ -14,12 +14,18 @@ import sys
 import tempfile
 import time
 import uuid
+import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
 from openpyxl import load_workbook
 from PIL import Image, ImageOps
 
+import autocenter
+import corrections
+import framing
+import identity
+import layout
 import print_package as package
 import sdk_package
 from camera import BRIDGE, Camera, detect, simulator
@@ -134,7 +140,7 @@ def design(kind, d, b, crop, preview):
             not R.fontdata(str(IMPACT))[0]["OS/2"].fsType & (2 | 256 | 512),
             "Hak embedding Impact perlu diperiksa",
         )
-    z, x, y, a = crop
+    z, x, y, a = crop[:4]
     need(
         1 <= z <= 5 and 0 <= x <= 1 and 0 <= y <= 1 and a in (0, 90, 180, 270),
         "Crop tidak valid",
@@ -144,7 +150,7 @@ def design(kind, d, b, crop, preview):
     w, h = R.M["templates"][kind]["photo"]["inner"][2:]
     scale = min(im.width / w, im.height / h) / z
     size = (round(w * scale), round(h * scale))
-    target = ImageOps.fit(im, size, centering=(x, y))
+    target = framing.fit(im, size, crop, (x, y))
     buf = io.BytesIO()
     target.save(buf, "PNG")
     buf.seek(0)
@@ -158,9 +164,14 @@ class Project:
         self.root = Path(path).resolve()
         if name:
             self.root = self.root / ("TJ-" + uid()[:10])
-            self.root.mkdir()
+            identity.private_dir(self.root)
         db = safe(self.root, "studio.sqlite")
         need(name or db.is_file(), "Pilih folder proyek TJ")
+        if not name:
+            need(
+                identity.version(self.root) == 4,
+                "Buka salinan migrasi atau periksa versi",
+            )
         self.lock = sqlite3.connect(safe(self.root, "lock.sqlite"), timeout=0)
         try:
             self.lock.execute("begin exclusive")
@@ -188,7 +199,7 @@ class Project:
             with self.db:
                 self.q("insert into project values(?,?,current_timestamp)", (name, sim))
         need(
-            self.q("pragma user_version").fetchone() == (2,),
+            self.q("pragma user_version").fetchone() == ((2,) if name else (4,)),
             "Versi proyek tidak sesuai",
         )
         self.name, self.sim, _ = self.q("select * from project").fetchone()
@@ -207,6 +218,12 @@ class Project:
         update session set state='terputus' where state='aktif';
         update job set state='Antre' where state='Merender';
         """)
+        if name:
+            identity.upgrade(self.db)
+            layout.schema(self.db)
+        identity.check(self.q)
+        autocenter.schema(self)
+        self.project_id = self.q("select project from identity").fetchone()[0]
         for kind, spec in R.M["templates"].items():
             R.source(spec)
             self.q(
@@ -248,17 +265,23 @@ class Project:
         crew = [
             [json.loads(d), s or "Belum foto", a]
             for d, s, a in self.q(
-                "select d,state,active from employee left join job on active=id order by n"
+                "select d,state,active from employee left join job on active=id order by nik"
             )
         ]
         return dict(
             name=self.name,
             sim=bool(self.sim),
             crew=crew,
+            aiSettings=autocenter.options(self),
+            aiDefaults=framing.DEFAULTS,
+            ai=autocenter.status(self),
+            owners=dict(self.q("select nik,n from employee")),
+            attended=[n for (n,) in self.q("select n from attendance")],
+            corrected=[n for (n,) in self.q("select distinct n from changes")],
             exported=[
                 n
                 for (n,) in self.q(
-                    "select n from employee join job on active=id where exported=1 and state='Siap cetak'"
+                    "select nik from employee join job on active=id where exported=1 and state='Siap cetak'"
                 )
             ],
             saved=self.q("select saved from project").fetchone()[0],
@@ -267,14 +290,19 @@ class Project:
             paused=self.paused,
         )
 
+    def owner(self, nik):
+        row = self.q("select n from employee where nik=?", (nik,)).fetchone()
+        return row[0] if row else None
+
     def get(self, n):
-        r = self.q("select d,active from employee where n=?", (n,)).fetchone()
+        r = self.q("select d,active from employee where nik=?", (n,)).fetchone()
         return (json.loads(r[0]), r[1]) if r else (None, None)
 
-    def approve(self, d, b=None, c=DEFAULT, replace=False):
+    def approve(self, d, b=None, c=DEFAULT, replace=False, ai_before=None):
         validate(d)
         n = d[0]
         old, k = self.get(n)
+        n = self.owner(n) or identity.uuid()
         need(not old or old == d or replace, "Konflik data kru")
         if k:
             h0, c0 = self.q(
@@ -297,8 +325,8 @@ class Project:
             self.original(h)
         with self.db:
             self.q(
-                "insert into employee(n,d) values(?,?) on conflict(n) do update set d=excluded.d",
-                (n, json.dumps(d)),
+                "insert into employee(n,d,nik) values(?,?,?) on conflict(n) do update set d=excluded.d",
+                (n, json.dumps(d), d[0]),
             )
             if b:
                 key = uid()
@@ -307,6 +335,9 @@ class Project:
                     "insert into revision values(?,?,?,?,?)",
                     (key, n, json.dumps(d), h, json.dumps(c)),
                 )
+                self.stamp_photo(n, key)
+                if ai_before is not None:
+                    autocenter.record(self, key, ai_before, "Diterapkan")
                 self.q("update employee set active=? where n=?", (key, n))
                 self.q("insert into job(id,state) values(?,'Antre')", (key,))
                 self.q("delete from inbox where h=?", (h,))
@@ -379,7 +410,8 @@ class Project:
                     item.update(path=p, root=root, h=h, thumb=thumb(b))
                     need(
                         not self.q(
-                            "select 1 from asset where h=? and n<>?", (h, n)
+                            "select 1 from asset where h=? and n<>?",
+                            (h, self.owner(n) or ""),
                         ).fetchone(),
                         "Foto milik NIK lain",
                     )
@@ -439,6 +471,12 @@ class Project:
                         continue
                 self.approve(i["d"], b)
                 i["done"] = True
+                if b:
+                    opts = autocenter.options(self)
+                    if opts["enabled"] and opts["afterImport"]:
+                        autocenter.analyze(
+                            self, self.owner(i["n"]), self.get(i["n"])[1]
+                        )
             except Exception as e:
                 i["error"] = (
                     str(e) if isinstance(e, ValueError) else "Gagal menyimpan baris"
@@ -446,10 +484,11 @@ class Project:
 
         with self.db:
             self.db.executemany(
-                "update import_row set status=? where batch=? and line=?",
+                "update import_row set status=?, n=coalesce(?,n) where batch=? and line=?",
                 [
                     (
                         "Tersimpan" if i["done"] else i["error"] or "Valid",
+                        self.owner(i["n"]) if i["done"] else None,
                         self.batch_id,
                         i["line"],
                     )
@@ -460,11 +499,13 @@ class Project:
     def select(self, n, retake=False, review=False):
         d, k = self.get(n)
         need(d and not self.active and (not k or retake), "Periksa pilihan kru")
+        n = self.owner(n)
         self.thumbs = []
         self.active = d
         self.session = str(uuid.uuid4())
         self.candidates = []
         self.previewed = None
+        self.ai_candidates = {}
         with self.db:
             self.q("insert into session values(?,?,'aktif')", (self.session, n))
             if not review:
@@ -481,7 +522,30 @@ class Project:
                 self.finish()
                 raise
 
-    def candidate(self, b, c=DEFAULT):
+    def photo_layout(self, n):
+        return layout.load(self, layout.assigned(self, n))
+
+    def stamp_photo(self, n, key):
+        layout.stamp(self, n, key)
+
+    def proof(self, n, kind, data, b, crop):
+        return layout.render(
+            self, self.photo_layout(n), kind, n, data, b, crop, True, design
+        )
+
+    def auto_preview(self, index, c):
+        n = self.owner(self.active[0])
+        b = self.original(self.candidates[index])
+        after, reason = framing.safe_proposal(
+            b, c, autocenter.options(self), self.photo_layout(n)
+        )
+        if not reason:
+            self.ai_candidates[index] = (after, c)
+        view = self.preview(index, after, None if reason else c)
+        view["aiReason"] = reason
+        return view
+
+    def candidate(self, b, c=DEFAULT, trigger=None):
         need(self.active, "Pilih kru")
         h = digest(b)
         if not self.asset(h).exists():
@@ -491,17 +555,30 @@ class Project:
         if h not in self.candidates:
             self.thumbs.append(thumb(b))
             self.candidates.append(h)
-        return self.preview(self.candidates.index(h), c)
+        index = self.candidates.index(h)
+        if trigger:
+            # File yang dipilih ulang mungkin sudah punya crop manual yang disetujui.
+            row = self.q(
+                "select c from employee e join revision r on e.active=r.id and e.n=r.n where e.n=? and r.h=?",
+                (self.owner(self.active[0]), h),
+            ).fetchone()
+            if row:
+                c = json.loads(row[0])
+            opts = autocenter.options(self)
+            if opts["enabled"] and opts[trigger]:
+                return self.auto_preview(index, c)
+        return self.preview(index, c)
 
     def revision(self, key):
         need(self.active, "Pilih kru")
         row = self.q(
-            "select h,c from revision where n=? and id=?", (self.active[0], key)
+            "select h,c from revision where n=? and id=?",
+            (self.owner(self.active[0]), key),
         ).fetchone()
         need(row, "Revisi bukan milik kru aktif")
         return self.candidate(self.original(row[0]), json.loads(row[1]))
 
-    def preview(self, index, c):
+    def preview(self, index, c, ai_before=None):
         need(
             self.active and type(index) is int and 0 <= index < len(self.candidates),
             "Pilih kandidat yang tersedia",
@@ -511,16 +588,22 @@ class Project:
         images = []
         ppi = []
         for j, kind in enumerate(("front", "board")):
-            doc, res = design(kind, self.active, b, c[j], True)
+            n = self.owner(self.active[0])
+            doc, res = self.proof(n, kind, self.active, b, c[j])
             ppi.append(res)
             with doc:
                 images.append(
                     base64.b64encode(doc[0].get_pixmap(dpi=90).tobytes("jpg")).decode()
                 )
         token = uid()
-        self.previewed = (token, index, c)
+        if ai_before is None and index in self.ai_candidates:
+            previous, original = self.ai_candidates[index]
+            if c == previous:
+                ai_before = original
+        self.previewed = (token, index, c, ai_before)
         return dict(
             token=token,
+            aiBefore=ai_before,
             index=index,
             crop=c,
             count=len(self.candidates),
@@ -531,7 +614,7 @@ class Project:
                 key
                 for (key,) in self.q(
                     "select id from revision where n=? order by rowid",
-                    (self.active[0],),
+                    (self.owner(self.active[0]),),
                 )
             ],
             ppi=ppi,
@@ -541,12 +624,15 @@ class Project:
         need(self.active, "Sesi tidak aktif")
         if token:
             need(self.previewed and token == self.previewed[0], "Perbarui pratinjau")
-            _, i, c = self.previewed
-            self.approve(self.active, self.original(self.candidates[i]), c, True)
+            _, i, c, before = self.previewed
+            self.approve(
+                self.active, self.original(self.candidates[i]), c, True, before
+            )
         else:
             with self.db:
                 self.q(
-                    "insert into audit(event,n) values('batal',?)", (self.active[0],)
+                    "insert into audit(event,n) values('batal',?)",
+                    (self.owner(self.active[0]),),
                 )
         with self.db:
             self.q(
@@ -577,22 +663,33 @@ class Project:
         if self.paused:
             return
         row = self.q(
-            "select r.id,r.d,h,c from revision r join employee e on e.active=r.id and e.n=r.n join job j on j.id=r.id where state='Antre' limit 1"
+            "select r.id,r.d,h,c,r.n from revision r join employee e on e.active=r.id and e.n=r.n join job j on j.id=r.id where state='Antre' limit 1"
         ).fetchone()
         if not row:
             return
-        k, d, h, c = row
+        k, d, h, c, n = row
         with self.db:
             self.q("update job set state='Merender' where id=?", (k,))
         proof = []
         state = "Siap cetak"
         try:
             b = self.original(h)
+            spec = layout.load(self, layout.revision(self, k))
             for j, t in enumerate(("front", "board")):
                 if t == "board" and not IMPACT.exists() and not self.sim:
                     state = "Board tertahan • Impact"
                     break
-                doc, ppi = design(t, json.loads(d), b, json.loads(c)[j], bool(self.sim))
+                doc, ppi = layout.render(
+                    self,
+                    spec,
+                    t,
+                    n,
+                    json.loads(d),
+                    b,
+                    json.loads(c)[j],
+                    bool(self.sim),
+                    design,
+                )
                 with doc:
                     if self.sim:
                         doc[0].insert_text((10, 20), "SIMULASI", color=(1, 0, 0))
@@ -685,18 +782,47 @@ class Project:
                 self.first_session.pop(p, None)
                 del self.pending[p]
 
-    def backup(self, folder):
-        dst = Path(folder) / ("Cadangan-" + uid())
-        dst.mkdir()
+    def backup(self, folder, *, checkpoint=False):
+        # Titik crop lokal bergantung pada aset immutable di proyek ini.
+        # Cadangan biasa tetap mandiri dan bisa dipindahkan ke drive lain.
+        if checkpoint:
+            need(Path(folder) == self.root, "Titik crop harus di proyek")
+        dst = Path(folder) / (("Titik-Crop-" if checkpoint else "Cadangan-") + uid())
+        with tempfile.TemporaryDirectory(dir=dst.parent) as staging:
+            pending = Path(staging) / "Simpan"
+            identity.private_dir(pending)
+            self._snapshot(pending, checkpoint)
+            pending.rename(dst)
+        return dst.name
+
+    def _snapshot(self, dst, checkpoint):
         with contextlib.closing(sqlite3.connect(dst / "studio.sqlite")) as db:
             self.db.backup(db)
         files = {"studio.sqlite": digest((dst / "studio.sqlite").read_bytes())}
-        for (h,) in self.q("select h from asset union select h from inbox"):
+        for (h,) in self.q(
+            "select h from asset union select h from inbox union select h from capture union select h from transfer"
+        ):
             rel = "foto/" + h
-            write(dst / rel, self.original(h))
+            if not checkpoint:
+                write(dst / rel, self.original(h))
             files[rel] = h
+        for key, kind, h in self.q(
+            "select id,kind,sha from artifact where id in (select active from employee)"
+        ):
+            need(kind in ("front", "board"), "Jenis hasil tidak dikenal")
+            if checkpoint:
+                files[f"hasil/{key}/{kind}.pdf"] = h
+                continue
+            path = self.out(key, kind)
+            if path.is_file():
+                data = path.read_bytes()
+                if digest(data) == h:
+                    rel = f"hasil/{key}/{kind}.pdf"
+                    write(dst / rel, data)
+                    files[rel] = h
+        if checkpoint:
+            files = {"crop_v1": files}
         write(dst / "manifest.json", json.dumps(files).encode())
-        return dst.name
 
     def export_plan(self, mode, selection):
         need(not self.sim, "Ekspor simulasi dilarang")
@@ -708,7 +834,7 @@ class Project:
         )
         records = list(
             self.q(
-                "select n,active,proof,exported,state from employee left join job on active=id order by n"
+                "select nik,active,proof,exported,state from employee left join job on active=id order by nik"
             )
         )
         chosen = [
@@ -727,10 +853,17 @@ class Project:
     def package_plan(self, mode, selection):
         chosen, total = self.export_plan(mode, selection)
         rows = []
+        versions = {layout.revision(self, k) for _, k in chosen}
+        need(len(versions) <= 1, "Pilih kru dengan satu versi template untuk ZIP")
+        for version in versions:
+            spec = layout.load(self, version)
+            if spec:
+                for asset in layout.assets(spec):
+                    layout.media(self, asset)
         for nik, k in chosen:
             record = self.q(
                 "select r.d,j.proof from revision r join job j on j.id=r.id where r.id=? and r.n=?",
-                (k, nik),
+                (k, self.owner(nik)),
             ).fetchone()
             need(record, "Identitas revisi berbeda")
             d, proof = map(json.loads, record)
@@ -799,7 +932,36 @@ class Project:
         with tempfile.TemporaryDirectory(dir=root) as work:
             tmp = Path(work) / "vendor.part"
             progress(0)
-            package.build_archive(tmp, rows, selected, progress)
+            spec = layout.load(self, layout.revision(self, chosen[0][1]))
+            if spec and (
+                "dupleks" in selected
+                or any(k.startswith("belakang-") for k in selected)
+            ):
+                if "dupleks" in selected:
+                    front, back = (spec["pages"][side] for side in ("front", "back"))
+                    need(
+                        all(abs(front[v] - back[v]) < 0.01 for v in ("w", "h")),
+                        "Ukuran dupleks berbeda",
+                    )
+                doc, ppi = layout.render(
+                    self, spec, "back", "", [""] * 6, None, None, False, design
+                )
+                with doc:
+                    need(ppi >= 300, "Resolusi belakang di bawah 300 ppi")
+                    package.build_archive(
+                        tmp,
+                        rows,
+                        selected,
+                        progress,
+                        doc.tobytes(deflate=True),
+                        spec["pages"],
+                    )
+            elif spec:
+                package.build_archive(
+                    tmp, rows, selected, progress, pages=spec["pages"]
+                )
+            else:
+                package.build_archive(tmp, rows, selected, progress)
             write(manifest, json.dumps(chosen).encode())
             try:
                 os.replace(tmp, dest)
@@ -815,22 +977,51 @@ class Project:
         return dest.name
 
 
-def restore(src, parent):
-    src = Path(src).resolve()
-    files = json.loads((src / "manifest.json").read_text())
-    dst = Path(parent) / ("Pulih-" + uid())
-    dst.mkdir()
-    need("studio.sqlite" in files, "Cadangan tidak lengkap")
+def _restore_files(src, files, dst, checkpoint):
     for rel, h in files.items():
         need(
-            rel == "studio.sqlite" or re.fullmatch("foto/[a-f0-9]{64}", rel),
+            rel == "studio.sqlite"
+            or re.fullmatch(
+                r"foto/[a-f0-9]{64}|hasil/[a-f0-9]{32}/(front|board)\.pdf", rel
+            ),
             "Manifest tidak valid",
         )
-        b = safe(src, rel).read_bytes()
-        need(digest(b) == h, "Checksum cadangan salah")
+        shared = checkpoint and rel != "studio.sqlite"
+        path = safe(src.parent if shared else src, rel)
+        cached = shared and rel.startswith("hasil/")
+        if cached and not path.is_file():
+            continue
+        b = path.read_bytes()
+        if digest(b) != h:
+            need(cached, "Checksum cadangan salah")
+            continue  # PDF dapat dirender ulang. Foto asli wajib cocok.
         write(dst / rel, b)
+
+
+def restore(src, parent):
+    src = Path(src).resolve()
+    manifest = json.loads(safe(src, "manifest.json").read_text())
+    checkpoint = isinstance(manifest, dict) and set(manifest) == {"crop_v1"}
+    if checkpoint:
+        need(
+            re.fullmatch("Titik-Crop-[a-f0-9]{32}", src.name)
+            and (src.parent / "studio.sqlite").is_file(),
+            "Pilih titik crop di dalam proyek asal",
+        )
+    files = manifest["crop_v1"] if checkpoint else manifest
+    need(isinstance(files, dict) and "studio.sqlite" in files, "Cadangan tidak lengkap")
+    dst = Path(parent) / ("Pulih-" + uid())
+    with tempfile.TemporaryDirectory(dir=dst.parent) as staging:
+        pending = Path(staging) / "Pulih"
+        identity.private_dir(pending)
+        _restore_files(src, files, pending, checkpoint)
+        pending.rename(dst)
+    if identity.version(dst) in (2, 3):
+        dst = identity.migrate(dst)
     p = Project(dst)
-    for (h,) in p.q("select h from asset union select h from inbox"):
+    for (h,) in p.q(
+        "select h from asset union select h from inbox union select h from capture union select h from transfer"
+    ):
         p.original(h)
     return p
 
@@ -847,6 +1038,8 @@ class Worker:
     def call(self, op, a):
         p = self.p
         result = None
+        if op == "aiSmoke":
+            return framing.smoke()
         if op == "info":
             version = sdk_package.runtime_status(BRIDGE.parent / "runtime")
             return dict(
@@ -874,9 +1067,7 @@ class Worker:
             # Uji Live View tetap fisik. Simulator hanya atas permintaan di latihan.
             sim = a.get("simulator") is True
             need(not sim or (p and p.sim), "Uji simulator hanya untuk proyek latihan.")
-            with contextlib.closing(
-                Camera(sim, a.get("backend", "usb"))
-            ) as diagnostic:
+            with contextlib.closing(Camera(sim, a.get("backend", "usb"))) as diagnostic:
                 fps = diagnostic.measure_fps()
                 frame = diagnostic.latest()
                 return dict(
@@ -894,6 +1085,10 @@ class Worker:
             need(not p or not p.active, "Selesaikan sesi sebelum berpindah proyek")
             if p and op == "open" and Path(a["folder"]).resolve() == p.root:
                 return dict(root=str(p.root), state=p.state())
+            if op == "open" and identity.version(a["folder"]) in (2, 3):
+                if not a.get("consent"):
+                    return dict(migration=identity.migrate(a["folder"], True))
+                a["folder"] = identity.migrate(a["folder"])
             new_project = (
                 restore(a["source"], a["folder"])
                 if op == "restore"
@@ -917,7 +1112,7 @@ class Worker:
                 "Pilih folder di luar proyek simulasi",
             )
             crew = [
-                json.loads(row[0]) for row in p.q("select d from employee order by n")
+                json.loads(row[0]) for row in p.q("select d from employee order by nik")
             ]
             for d in crew:
                 validate(d)
@@ -925,8 +1120,8 @@ class Worker:
             try:
                 with real.db:
                     real.db.executemany(
-                        "insert into employee(n,d) values(?,?)",
-                        [(d[0], json.dumps(d)) for d in crew],
+                        "insert into employee(n,d,nik) values(?,?,?)",
+                        [(identity.uuid(), json.dumps(d), d[0]) for d in crew],
                     )
                 self.stop()
                 if p.active:
@@ -937,7 +1132,25 @@ class Worker:
             p.close()
             self.p = real
             return dict(root=str(real.root), state=real.state())
-        if op == "select":
+        if op in (
+            "library",
+            "importArt",
+            "readLayout",
+            "importLayout",
+            "exportLayout",
+            "saveLayout",
+            "layoutPreview",
+            "applyLayout",
+        ):
+            result = layout.command(p, op, a, design)
+        elif op == "aiPreview":
+            need(p.previewed and p.previewed[0] == a["token"], "Perbarui pratinjau")
+            _, index, c, _ = p.previewed
+            result = p.auto_preview(index, c)
+        elif op in ("aiSettings", "aiAnalyze", "aiCompare", "aiApply", "aiUndo"):
+            need(not self.camera, "Tutup kamera dahulu")
+            result = autocenter.command(p, op, a)
+        elif op == "select":
             result = p.select(a["n"], a["retake"], a.get("review") is True)
         elif op == "revision":
             result = p.revision(a["id"])
@@ -945,15 +1158,89 @@ class Worker:
             need(not p.active, "Selesaikan sesi")
             d = a["d"]
             validate(d)
-            old, _ = p.get(d[0])
-            need(
-                (old is None and not a.get("original"))
-                or (old and old[0] == a.get("original") == d[0]),
-                "NIK sudah ada atau berubah. Gunakan Sunting pada kru yang tepat.",
+            if a.get("original"):
+                n = p.owner(a["original"])
+                need(
+                    n
+                    and n == a.get("uid")
+                    and p.get(a["original"])[0] == a.get("before"),
+                    "Kru berubah. Pilih ulang.",
+                )
+                result = corrections.apply(
+                    p, corrections.plan(p, {n: d}, validate), "Sunting", validate
+                )
+            else:
+                need(not p.owner(d[0]), "NIK sudah ada")
+                p.approve(d)
+        elif op in ("sheet", "recap"):
+            corrections.excel(p, a["file"], op == "recap")
+        elif op == "portrait":
+            row = p.q(
+                "select h from employee join revision on active=id where employee.n=? and revision.n=employee.n",
+                (a["uid"],),
+            ).fetchone()
+            result = thumb(p.original(row[0]), 240) if row else ""
+        elif op == "reviewChanges":
+            p.pending_changes = None
+            p.issues = []
+            lines = {}
+            try:
+                edits = corrections.read(p, a["file"], lines)
+                changes = corrections.plan(p, edits, validate, lines)
+            except ValueError as err:
+                if not p.issues:
+                    p.issues = [dict(line="—", reason=str(err))]
+                if a.get("report"):
+                    return dict(result=dict(issues=p.issues, rows=[]))
+                raise
+            token = uid()
+            p.pending_changes = (token, changes)
+            result = dict(
+                token=token,
+                same=len(edits) - len(changes),
+                rows=[
+                    dict(uid=n, old=item[0], new=d, line=lines[n])
+                    for n, (item, d) in changes.items()
+                ],
             )
-            p.approve(d, replace=True)
+        elif op == "applyChanges":
+            pending = getattr(p, "pending_changes", None)
+            need(pending and pending[0] == a["token"], "Tinjau ulang")
+            result = corrections.apply(p, pending[1], "Excel", validate)
+        elif op == "issues":
+            need(getattr(p, "issues", None), "Validasi dahulu")
+            corrections.issues(p, a["file"])
+        elif op == "history":
+            result = corrections.history(p)
+        elif op == "undo":
+            result = corrections.undo(p, a["batch"], a.get("uid"), validate)
+        elif op == "originals":
+            need(
+                not p.sim and a.get("confirmed") is True and not p.active,
+                "Konfirmasi privasi foto produksi",
+            )
+            dst = Path(a["folder"]) / ("Foto-Asli-" + uid() + ".zip")
+            with tempfile.TemporaryDirectory(dir=dst.parent) as temp:
+                tmp = Path(temp) / "foto.zip"
+                with zipfile.ZipFile(tmp, "x") as archive:
+                    for nik, h in p.q(
+                        "select nik,h from employee e join revision r on e.active=r.id and e.n=r.n"
+                    ):
+                        if a["mode"] == "selected" and nik not in a["selection"]:
+                            continue
+                        data = p.original(h)
+                        with Image.open(
+                            io.BytesIO(data), formats=["JPEG", "PNG"]
+                        ) as im:
+                            im.verify()
+                            archive.writestr(
+                                nik + (".png" if im.format == "PNG" else ".jpg"), data
+                            )
+                    need(archive.namelist(), "Tidak ada foto")
+                tmp.rename(dst)
+            result = dst.name
         elif op == "manual":
-            result = p.candidate(photo(Path(a["file"])))
+            result = p.candidate(photo(Path(a["file"])), trigger="afterImport")
         elif op == "preview":
             result = p.preview(a["index"], a["crop"])
         elif op == "finish":
@@ -967,7 +1254,7 @@ class Worker:
                 p.q("select 1 from inbox where h=?", (a["h"],)).fetchone(),
                 "Foto tidak tersedia",
             )
-            result = p.candidate(p.original(a["h"]))
+            result = p.candidate(p.original(a["h"]), trigger="afterImport")
         elif op == "scan":
             p.scan()
             return dict(
@@ -994,7 +1281,9 @@ class Worker:
                 if op == "frame":
                     return self.camera.latest()
                 need(p.active, "Pilih kru")
-                result = p.candidate(self.camera.capture(p.session))
+                result = p.candidate(
+                    self.camera.capture(p.session), trigger="afterCapture"
+                )
             except Exception:
                 self.stop()
                 raise
