@@ -66,13 +66,18 @@ jobs:
         name: Alur operator Playwright
         run: |
           set -o pipefail
-          CHROMIUM=/usr/bin/google-chrome WIDTH_TEST=1366,911 node tools/ui/run.cjs --ai
-          CHROMIUM=/usr/bin/google-chrome WIDTH_TEST=1366 node tools/ui/run.cjs --identity
-          CHROMIUM=/usr/bin/google-chrome WIDTH_TEST=1366 node tools/ui/run.cjs --editor
-          CHROMIUM=/usr/bin/google-chrome npm run test:ui 2>&1 | tee ui.log || {
-            tail -30 ui.log | sed -E 's/\x1b\[[0-9;]*m//g; s/%/%25/g' | paste -sd ' ' - | sed 's/^/::error::/'
-            exit 1
+          export CHROMIUM=/usr/bin/google-chrome
+          run_ui() {
+            echo "Pengujian $*"
+            "$@" 2>&1 | tee ui.log || {
+              tail -40 ui.log | sed -E 's/\x1b\[[0-9;]*m//g; s/%/%25/g' | paste -sd ' ' - | sed 's/^/::error::/'
+              exit 1
+            }
           }
+          WIDTH_TEST=1366,911 run_ui node tools/ui/run.cjs --ai
+          WIDTH_TEST=1366 run_ui node tools/ui/run.cjs --identity
+          WIDTH_TEST=1366 run_ui node tools/ui/run.cjs --editor
+          run_ui npm run test:ui
       - if: runner.os == 'Linux'
         name: Integritas 600 dan beban campuran
         run: |

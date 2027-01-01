@@ -359,14 +359,22 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     await page.getByRole("checkbox", { name: /latihan/i }).check();
     await click(/Buat proyek dan pilih folder/i);
     if (process.argv.includes("--identity")) {
+      await page.locator("#title:focus").waitFor();
       await click("Tambah kru");
+      await page.locator("#field0:focus").waitFor();
       for (const [i, field] of ["000007", "Rini", "Pramudi", "AMI"].entries())
         await page.locator("#field" + i).fill(field);
       await click("Simpan data");
       await see("000007");
+      await see("Kru tersimpan");
       await click("Koreksi Massal");
       await click("Unduh Excel");
-      await see(/Tersimpan/);
+      // "Tersimpan <tanggal>" adalah status proyek, bukan bukti Excel selesai.
+      await page
+        .locator("footer")
+        .getByText("Tersimpan", { exact: true })
+        .waitFor();
+      assert(timings.some(([op]) => op === "sheet"));
       const change = (value) =>
         execFileSync(process.env.TEJO_PYTHON || "python", [
           "-c",
@@ -384,13 +392,14 @@ async function run(browser, [width, height, deviceScaleFactor]) {
       await shot("koreksi");
       await click("Terapkan");
       await click("Lanjutkan");
-      await see(/1 perubahan/);
+      await see(/1 perubahan • Cadangan-/);
       await click("Riwayat Koreksi");
       await see("Urungkan satu");
       await shot("riwayat");
       await click("Urungkan satu");
       await click("Lanjutkan");
-      await see(/1 perubahan/);
+      await see(/1 perubahan • Cadangan-/);
+      await button("Urungkan satu").waitFor({ state: "hidden" });
       await click("Kembali");
       await see("000007");
       assert.deepEqual(errors, []);
