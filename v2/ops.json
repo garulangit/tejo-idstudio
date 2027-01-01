@@ -53,5 +53,12 @@
   "exportLayout": true,
   "saveLayout": true,
   "layoutPreview": true,
+  "aiSettings": true,
+  "aiCompare": true,
+  "aiPreview": true,
+  "aiAnalyze": true,
+  "aiApply": true,
+  "aiUndo": true,
+  "aiSmoke": true,
   "applyLayout": true
 }

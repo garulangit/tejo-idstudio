@@ -1,3 +1,4 @@
+import { Center } from "./center";
 import "zone.js";
 import { Editor } from "./editor";
 import { Component, HostListener } from "@angular/core";
@@ -17,6 +18,7 @@ import { View, steps, utilities } from "./session";
 @Component({
   selector: "tj-studio",
   imports: [
+    Center,
     Editor,
     FormsModule,
     Icon,

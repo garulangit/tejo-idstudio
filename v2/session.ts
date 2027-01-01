@@ -7,6 +7,27 @@ type State = {
   sim: boolean;
   crew: Crew[];
   owners: Record<string, string>;
+  aiSettings: {
+    enabled: boolean;
+    afterCapture: boolean;
+    afterImport: boolean;
+    zoom: boolean;
+    horizontal: number;
+    vertical: number;
+    proportion: number;
+    headroom: number;
+  };
+  aiDefaults: State["aiSettings"];
+  ai: Record<
+    string,
+    | {
+        token: string | null;
+        reason: string;
+        action: string | null;
+        undo: boolean;
+      }
+    | undefined
+  >;
   attended: string[];
   corrected: string[];
   exported: string[];
@@ -19,6 +40,8 @@ type Preview = {
   index: number;
   count: number;
   crop: number[][];
+  aiBefore?: number[][];
+  aiReason?: string;
   images: string[];
   token: string;
   photo: string;
@@ -210,6 +233,7 @@ export class Session {
   batch = "";
   filter = "";
   sheet = 0;
+  center = false;
   cropSide = 0;
   showLive = false;
   revision = "";
@@ -311,6 +335,7 @@ export class Session {
     }
     this.nextDetect = 0;
     this.newProject = false;
+    this.center = false;
     this.tab = t;
     this.edit = [];
     this.query = this.filter = this.notice = this.err = "";
@@ -439,17 +464,21 @@ export class Session {
     const matches = all.filter(
       (c) =>
         !this.filter ||
-        (this.filter === "hadir"
-          ? this.s?.attended.includes(this.s.owners[c[0][0]])
-          : this.filter === "absen"
-            ? !this.s?.attended.includes(this.s.owners[c[0][0]])
-            : this.filter === "koreksi"
-              ? this.s?.corrected.includes(this.s.owners[c[0][0]])
-              : this.filter === "masalah"
-                ? this.problem(c)
-                : this.filter === "disetujui"
-                  ? !!c[2]
-                  : this.status(c) === this.filter),
+        (this.filter === "ai"
+          ? !!this.s?.ai[this.s.owners[c[0][0]]]?.undo
+          : this.filter === "aicheck"
+            ? !!this.s?.ai[this.s.owners[c[0][0]]]?.token
+            : this.filter === "hadir"
+              ? this.s?.attended.includes(this.s.owners[c[0][0]])
+              : this.filter === "absen"
+                ? !this.s?.attended.includes(this.s.owners[c[0][0]])
+                : this.filter === "koreksi"
+                  ? this.s?.corrected.includes(this.s.owners[c[0][0]])
+                  : this.filter === "masalah"
+                    ? this.problem(c)
+                    : this.filter === "disetujui"
+                      ? !!c[2]
+                      : this.status(c) === this.filter),
     );
     const exact = matches.filter(([d]) => d[0].toLowerCase() === q);
     return exact.length
@@ -660,7 +689,10 @@ export class Session {
     if (!this.pv || this.busy) return;
     const crop = this.pv.crop.map((c) => [...c]);
     if (k === -1) crop[j] = [1, 0.5, 0.5, 0];
-    else crop[j][k] = v;
+    else {
+      crop[j][k] = v;
+      if (k === 0) crop[j][4] = 1;
+    }
     this.picture("preview", { index: this.pv.index, crop });
   }
 
@@ -938,7 +970,7 @@ export class Session {
       !target.matches("input,select,textarea")
     )
       e.preventDefault();
-    if (e.repeat || this.busy || this.running) return;
+    if (e.repeat || this.busy || this.running || this.center) return;
     if (e.key === "Escape") {
       if (target.matches("input,textarea,select,[contenteditable]")) return;
       e.preventDefault();

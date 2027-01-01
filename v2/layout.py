@@ -11,6 +11,8 @@ from uuid import uuid4
 
 from PIL import Image, ImageDraw, ImageOps
 
+import autocenter
+import framing
 from identity import require
 from renderer import render as R
 
@@ -331,7 +333,7 @@ def render(p, spec, k, n, d, b, crop, preview, legacy):
         logo = item["type"] == "image"
         raw = media(p, item["asset"]) if logo else b
         with Image.open(io.BytesIO(raw), formats=["JPEG", "PNG"]) as src:
-            z, x, y, a = (1, 0.5, 0.5, 0) if logo else crop
+            z, x, y, a = (1, 0.5, 0.5, 0) if logo else crop[:4]
             require(
                 1 <= z <= 5 and 0 <= x <= 1 and 0 <= y <= 1 and a in (0, 90, 180, 270),
                 "Crop salah",
@@ -345,8 +347,8 @@ def render(p, spec, k, n, d, b, crop, preview, legacy):
                 size = tuple(
                     max(1, round(v * ratio)) for v in (rect.width, rect.height)
                 )
-                im = ImageOps.fit(
-                    im, size, centering=(item.get("fitX", x), item.get("fitY", y))
+                im = framing.fit(
+                    im, size, crop, (item.get("fitX", x), item.get("fitY", y))
                 )
                 radius = item.get("radius", 0) * PT * ratio
                 if radius:
@@ -561,6 +563,19 @@ def apply(p, a, legacy):
                     (key, k, n),
                 )
                 stamp(p, n, key)
+                autocenter.inherit(p, k, key)
+                if p.q(
+                    "select 1 from framing_history where id=? and previous is not null",
+                    (key,),
+                ).fetchone():
+                    p.q(
+                        "insert into framing_proposal(id,token,reason) values(?,?,?)",
+                        (
+                            key,
+                            uuid4().hex,
+                            "Template berubah, periksa ulang kedua bidang",
+                        ),
+                    )
                 p.q("update employee set active=? where n=?", (key, n))
                 p.q("insert into job(id,state) values(?,'Antre')", (key,))
             p.q(

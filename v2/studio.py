@@ -21,7 +21,9 @@ from pathlib import Path
 from openpyxl import load_workbook
 from PIL import Image, ImageOps
 
+import autocenter
 import corrections
+import framing
 import identity
 import layout
 import print_package as package
@@ -138,7 +140,7 @@ def design(kind, d, b, crop, preview):
             not R.fontdata(str(IMPACT))[0]["OS/2"].fsType & (2 | 256 | 512),
             "Hak embedding Impact perlu diperiksa",
         )
-    z, x, y, a = crop
+    z, x, y, a = crop[:4]
     need(
         1 <= z <= 5 and 0 <= x <= 1 and 0 <= y <= 1 and a in (0, 90, 180, 270),
         "Crop tidak valid",
@@ -148,7 +150,7 @@ def design(kind, d, b, crop, preview):
     w, h = R.M["templates"][kind]["photo"]["inner"][2:]
     scale = min(im.width / w, im.height / h) / z
     size = (round(w * scale), round(h * scale))
-    target = ImageOps.fit(im, size, centering=(x, y))
+    target = framing.fit(im, size, crop, (x, y))
     buf = io.BytesIO()
     target.save(buf, "PNG")
     buf.seek(0)
@@ -220,6 +222,7 @@ class Project:
             identity.upgrade(self.db)
             layout.schema(self.db)
         identity.check(self.q)
+        autocenter.schema(self)
         self.project_id = self.q("select project from identity").fetchone()[0]
         for kind, spec in R.M["templates"].items():
             R.source(spec)
@@ -269,6 +272,9 @@ class Project:
             name=self.name,
             sim=bool(self.sim),
             crew=crew,
+            aiSettings=autocenter.options(self),
+            aiDefaults=framing.DEFAULTS,
+            ai=autocenter.status(self),
             owners=dict(self.q("select nik,n from employee")),
             attended=[n for (n,) in self.q("select n from attendance")],
             corrected=[n for (n,) in self.q("select distinct n from changes")],
@@ -292,7 +298,7 @@ class Project:
         r = self.q("select d,active from employee where nik=?", (n,)).fetchone()
         return (json.loads(r[0]), r[1]) if r else (None, None)
 
-    def approve(self, d, b=None, c=DEFAULT, replace=False):
+    def approve(self, d, b=None, c=DEFAULT, replace=False, ai_before=None):
         validate(d)
         n = d[0]
         old, k = self.get(n)
@@ -329,7 +335,9 @@ class Project:
                     "insert into revision values(?,?,?,?,?)",
                     (key, n, json.dumps(d), h, json.dumps(c)),
                 )
-                layout.stamp(self, n, key)
+                self.stamp_photo(n, key)
+                if ai_before is not None:
+                    autocenter.record(self, key, ai_before, "Diterapkan")
                 self.q("update employee set active=? where n=?", (key, n))
                 self.q("insert into job(id,state) values(?,'Antre')", (key,))
                 self.q("delete from inbox where h=?", (h,))
@@ -463,6 +471,12 @@ class Project:
                         continue
                 self.approve(i["d"], b)
                 i["done"] = True
+                if b:
+                    opts = autocenter.options(self)
+                    if opts["enabled"] and opts["afterImport"]:
+                        autocenter.analyze(
+                            self, self.owner(i["n"]), self.get(i["n"])[1]
+                        )
             except Exception as e:
                 i["error"] = (
                     str(e) if isinstance(e, ValueError) else "Gagal menyimpan baris"
@@ -491,6 +505,7 @@ class Project:
         self.session = str(uuid.uuid4())
         self.candidates = []
         self.previewed = None
+        self.ai_candidates = {}
         with self.db:
             self.q("insert into session values(?,?,'aktif')", (self.session, n))
             if not review:
@@ -507,7 +522,30 @@ class Project:
                 self.finish()
                 raise
 
-    def candidate(self, b, c=DEFAULT):
+    def photo_layout(self, n):
+        return layout.load(self, layout.assigned(self, n))
+
+    def stamp_photo(self, n, key):
+        layout.stamp(self, n, key)
+
+    def proof(self, n, kind, data, b, crop):
+        return layout.render(
+            self, self.photo_layout(n), kind, n, data, b, crop, True, design
+        )
+
+    def auto_preview(self, index, c):
+        n = self.owner(self.active[0])
+        b = self.original(self.candidates[index])
+        after, reason = framing.safe_proposal(
+            b, c, autocenter.options(self), self.photo_layout(n)
+        )
+        if not reason:
+            self.ai_candidates[index] = (after, c)
+        view = self.preview(index, after, None if reason else c)
+        view["aiReason"] = reason
+        return view
+
+    def candidate(self, b, c=DEFAULT, trigger=None):
         need(self.active, "Pilih kru")
         h = digest(b)
         if not self.asset(h).exists():
@@ -517,7 +555,19 @@ class Project:
         if h not in self.candidates:
             self.thumbs.append(thumb(b))
             self.candidates.append(h)
-        return self.preview(self.candidates.index(h), c)
+        index = self.candidates.index(h)
+        if trigger:
+            # File yang dipilih ulang mungkin sudah punya crop manual yang disetujui.
+            row = self.q(
+                "select c from employee e join revision r on e.active=r.id and e.n=r.n where e.n=? and r.h=?",
+                (self.owner(self.active[0]), h),
+            ).fetchone()
+            if row:
+                c = json.loads(row[0])
+            opts = autocenter.options(self)
+            if opts["enabled"] and opts[trigger]:
+                return self.auto_preview(index, c)
+        return self.preview(index, c)
 
     def revision(self, key):
         need(self.active, "Pilih kru")
@@ -528,7 +578,7 @@ class Project:
         need(row, "Revisi bukan milik kru aktif")
         return self.candidate(self.original(row[0]), json.loads(row[1]))
 
-    def preview(self, index, c):
+    def preview(self, index, c, ai_before=None):
         need(
             self.active and type(index) is int and 0 <= index < len(self.candidates),
             "Pilih kandidat yang tersedia",
@@ -539,26 +589,21 @@ class Project:
         ppi = []
         for j, kind in enumerate(("front", "board")):
             n = self.owner(self.active[0])
-            doc, res = layout.render(
-                self,
-                layout.load(self, layout.assigned(self, n)),
-                kind,
-                n,
-                self.active,
-                b,
-                c[j],
-                True,
-                design,
-            )
+            doc, res = self.proof(n, kind, self.active, b, c[j])
             ppi.append(res)
             with doc:
                 images.append(
                     base64.b64encode(doc[0].get_pixmap(dpi=90).tobytes("jpg")).decode()
                 )
         token = uid()
-        self.previewed = (token, index, c)
+        if ai_before is None and index in self.ai_candidates:
+            previous, original = self.ai_candidates[index]
+            if c == previous:
+                ai_before = original
+        self.previewed = (token, index, c, ai_before)
         return dict(
             token=token,
+            aiBefore=ai_before,
             index=index,
             crop=c,
             count=len(self.candidates),
@@ -579,8 +624,10 @@ class Project:
         need(self.active, "Sesi tidak aktif")
         if token:
             need(self.previewed and token == self.previewed[0], "Perbarui pratinjau")
-            _, i, c = self.previewed
-            self.approve(self.active, self.original(self.candidates[i]), c, True)
+            _, i, c, before = self.previewed
+            self.approve(
+                self.active, self.original(self.candidates[i]), c, True, before
+            )
         else:
             with self.db:
                 self.q(
@@ -953,6 +1000,8 @@ class Worker:
     def call(self, op, a):
         p = self.p
         result = None
+        if op == "aiSmoke":
+            return framing.smoke()
         if op == "info":
             version = sdk_package.runtime_status(BRIDGE.parent / "runtime")
             return dict(
@@ -1056,6 +1105,13 @@ class Worker:
             "applyLayout",
         ):
             result = layout.command(p, op, a, design)
+        elif op == "aiPreview":
+            need(p.previewed and p.previewed[0] == a["token"], "Perbarui pratinjau")
+            _, index, c, _ = p.previewed
+            result = p.auto_preview(index, c)
+        elif op in ("aiSettings", "aiAnalyze", "aiCompare", "aiApply", "aiUndo"):
+            need(not self.camera, "Tutup kamera dahulu")
+            result = autocenter.command(p, op, a)
         elif op == "select":
             result = p.select(a["n"], a["retake"], a.get("review") is True)
         elif op == "revision":
@@ -1146,7 +1202,7 @@ class Worker:
                 tmp.rename(dst)
             result = dst.name
         elif op == "manual":
-            result = p.candidate(photo(Path(a["file"])))
+            result = p.candidate(photo(Path(a["file"])), trigger="afterImport")
         elif op == "preview":
             result = p.preview(a["index"], a["crop"])
         elif op == "finish":
@@ -1160,7 +1216,7 @@ class Worker:
                 p.q("select 1 from inbox where h=?", (a["h"],)).fetchone(),
                 "Foto tidak tersedia",
             )
-            result = p.candidate(p.original(a["h"]))
+            result = p.candidate(p.original(a["h"]), trigger="afterImport")
         elif op == "scan":
             p.scan()
             return dict(
@@ -1187,7 +1243,9 @@ class Worker:
                 if op == "frame":
                     return self.camera.latest()
                 need(p.active, "Pilih kru")
-                result = p.candidate(self.camera.capture(p.session))
+                result = p.candidate(
+                    self.camera.capture(p.session), trigger="afterCapture"
+                )
             except Exception:
                 self.stop()
                 raise

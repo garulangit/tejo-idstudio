@@ -1,0 +1,197 @@
+@let locked = u.identityLocked;
+@if (settings) {
+  <section>
+    <div class="inline">
+      <h2>Auto Center</h2>
+      <span class="grow"></span><small>YuNet · CPU lokal</small>
+    </div>
+    <p>
+      Aktifkan per proyek. Deteksi hanya mengatur posisi foto. Periksa kedua
+      desain sebelum menyetujui.
+    </p>
+    <fieldset class="aiForm" [disabled]="locked" (change)="clear()">
+      <div class="inline">
+        <label class="check"
+          ><input type="checkbox" [(ngModel)]="draft.enabled" />Aktifkan</label
+        >
+        <label class="check"
+          ><input type="checkbox" [(ngModel)]="draft.afterCapture" />Setelah
+          jepret</label
+        >
+        <label class="check"
+          ><input type="checkbox" [(ngModel)]="draft.afterImport" />Setelah
+          impor</label
+        >
+        <label class="check"
+          ><input type="checkbox" [(ngModel)]="draft.zoom" />Zoom
+          otomatis</label
+        >
+      </div>
+      <div class="aiSliders">
+        @for (opt of controls; track opt.key) {
+          <label
+            >{{ opt.label }} · {{ draft[opt.key] }}%
+            <input
+              type="range"
+              [min]="opt.min"
+              [max]="opt.max"
+              [disabled]="opt.key === 'proportion' && !draft.zoom"
+              [(ngModel)]="draft[opt.key]"
+            />
+          </label>
+        }
+      </div>
+      <div class="inline">
+        <button class="primary" (click)="save()">Simpan Auto Center</button>
+        <button (click)="reset()">Reset</button>
+        <span class="grow"></span>
+        <select aria-label="Foto uji" [(ngModel)]="sample">
+          <option value="">Pilih foto proyek</option>
+          @for (c of photos; track c[2]) {
+            <option [value]="uid(c)">{{ c[0][0] }} · {{ c[0][1] }}</option>
+          }
+        </select>
+        <button [disabled]="!sample || !draft.enabled" (click)="compare()">
+          Pratinjau framing
+        </button>
+      </div>
+    </fieldset>
+  </section>
+} @else {
+  <div class="inline">
+    <button (click)="u.center = false" [disabled]="locked">Kembali</button>
+    <h2>Auto Center Massal</h2>
+    <span class="grow"></span>
+    @if (u.running) {
+      <progress [value]="done" [max]="total"></progress
+      ><span role="status">{{ done }} / {{ total }}</span>
+      <button [disabled]="stop" (click)="stop = true">
+        {{ stop ? "Menghentikan…" : "Batal analisis" }}
+      </button>
+    } @else {
+      <button
+        (click)="analyze(false)"
+        [disabled]="locked || !picks.size || !u.s?.aiSettings?.enabled"
+      >
+        Analisis pilihan
+      </button>
+      <button
+        (click)="analyze(true)"
+        [disabled]="locked || !photos.length || !u.s?.aiSettings?.enabled"
+      >
+        Analisis semua ({{ photos.length }})
+      </button>
+    }
+  </div>
+  @if (!u.s?.aiSettings?.enabled) {
+    <div class="hint">
+      Auto Center nonaktif.
+      <button (click)="u.go('Pengaturan')">Buka Pengaturan</button>
+    </div>
+  }
+  <div class="inline">
+    <input
+      type="search"
+      placeholder="NIK atau nama"
+      aria-label="Cari foto"
+      [(ngModel)]="query"
+    />
+    <select [(ngModel)]="filter" aria-label="Status Auto Center">
+      <option value="">Semua foto</option>
+      <option value="usulan">Usulan</option>
+      <option value="cek">Perlu tinjau</option>
+      <option value="aktif">Diterapkan</option>
+    </select>
+    <button [disabled]="locked" (click)="selectVisible()">Pilih hasil</button>
+    <button [disabled]="locked" (click)="picks.clear()">Kosongkan</button>
+    <span>{{ picks.size }} dipilih</span>
+    <span class="grow"></span>
+    <button [disabled]="locked || !picks.size" (click)="change(true)">
+      Urungkan pilihan
+    </button>
+    <button
+      class="primary"
+      [disabled]="locked || !picks.size"
+      (click)="change(false)"
+    >
+      Setujui pilihan
+    </button>
+  </div>
+}
+@if (message) {
+  <div class="hint" role="status">{{ message }}</div>
+}
+<div class="aiGrid" [class.split]="!!pairs && !settings">
+  @if (!settings) {
+    <div class="tablePane">
+      <table>
+        <thead>
+          <tr>
+            <th>Kru</th>
+            <th>Crop aktif</th>
+            <th>Hasil analisis</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of visible; track c[2]) {
+            @let a = info(c);
+            <tr>
+              <td>
+                <label class="check"
+                  ><input
+                    type="checkbox"
+                    [checked]="picks.has(uid(c))"
+                    [disabled]="locked"
+                    (change)="select(c, $any($event.target).checked)"
+                  />{{ c[0][0] }} · {{ c[0][1] }}</label
+                >
+              </td>
+              <td>{{ a?.action || "Tersimpan" }}</td>
+              <td>
+                @if (a?.reason) {
+                  <span class="aiWarn">Perlu tinjau · {{ a?.reason }}</span>
+                } @else if (a?.token) {
+                  <button [disabled]="locked" (click)="compare(c)">
+                    Bandingkan
+                  </button>
+                } @else {
+                  —
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="3">Tidak ada foto yang sesuai.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+  @if (pairs) {
+    <section class="scroll aiProof">
+      <div class="inline">
+        <h3>{{ shown }}</h3>
+        <span class="grow"></span><button (click)="clear()">Tutup</button>
+      </div>
+      <div class="aiPairs">
+        @for (pair of pairs; track $index; let i = $index) {
+          <div>
+            <h3>{{ i ? "Usulan" : "Sebelum" }}</h3>
+            @for (im of pair; track $index; let j = $index) {
+              <figure>
+                <img
+                  [src]="'data:image/jpeg;base64,' + im.jpg"
+                  [alt]="j ? 'ID Board' : 'ID Card'"
+                />
+                <figcaption>
+                  {{ j ? "Board" : "Card" }} · {{ im.ppi }} ppi
+                </figcaption>
+              </figure>
+            }
+          </div>
+        }
+      </div>
+    </section>
+  }
+</div>

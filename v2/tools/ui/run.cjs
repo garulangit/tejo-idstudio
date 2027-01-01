@@ -10,6 +10,7 @@ const assert = require("node:assert/strict");
 const before = process.argv.includes("--before");
 const out = process.env.TEJO_SHOTS;
 const baseline = process.argv.includes("--baseline");
+const testAI = process.argv.includes("--ai");
 const testLive = process.argv.includes("--live");
 const testExport = process.argv.includes("--export");
 const sizes = [
@@ -58,12 +59,17 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     pending.shift()(JSON.parse(line)),
   );
   await page.exposeFunction("invoke", async (op, a) => {
-    if ((testExport || process.argv.includes("--editor")) && op === "open") {
+    if (
+      (testAI || testExport || process.argv.includes("--editor")) &&
+      op === "open"
+    ) {
       recent ??= execFileSync(
         process.env.TEJO_PYTHON || "python",
         [
           "-c",
-          "from test_export import ui_project; import sys; print(ui_project(sys.argv[1]))",
+          "from " +
+            (testAI ? "test_ai" : "test_export") +
+            " import ui_project; import sys; print(ui_project(sys.argv[1]))",
           scratch,
         ],
         { encoding: "utf8" },
@@ -267,6 +273,11 @@ async function run(browser, [width, height, deviceScaleFactor]) {
     await page.locator(".formats button").first().waitFor();
     if (!before && !baseline)
       assert.equal(await page.title(), "Tejo Card Studio · 2.6.0");
+    if (testAI) {
+      await require("./ai.cjs")({ page, click, see, shot });
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (process.argv.includes("--editor")) {
       await click("Buka proyek");
       await page.locator("#search:focus").waitFor();

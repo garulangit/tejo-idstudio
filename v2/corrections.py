@@ -4,11 +4,14 @@ import io
 import json
 import zipfile
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Protection
+from PIL import Image
 
+import autocenter
 import layout
 from identity import check, require, uuid
 
@@ -23,6 +26,21 @@ def records(p):
     select n,d,active,coalesce(seq,0) from employee left join
     (select n,max(rowid) seq from changes group by n) using(n) order by nik""")
     }
+
+
+def captured_at(p, key):
+    if key:
+        try:
+            h = p.q("select h from revision where id=?", (key,)).fetchone()[0]
+            with Image.open(io.BytesIO(p.original(h))) as im:
+                stamp = im.getexif().get_ifd(34665).get(36867)
+                if stamp:
+                    return datetime.strptime(stamp, "%Y:%m:%d %H:%M:%S").isoformat(
+                        sep=" "
+                    )
+        except (ValueError, TypeError, KeyError, OSError, SyntaxError):
+            return None
+    return None
 
 
 def excel(p, file, summary=False):
@@ -42,19 +60,29 @@ def excel(p, file, summary=False):
                 "Auto Center",
                 "Render",
                 "Diekspor",
+                "Waktu foto (EXIF asli)",
             ]
         )
+        statuses = autocenter.status(p)
         present = dict(p.q("select n,at from attendance"))
         jobs = {k: (s, e) for k, s, e in p.q("select id,state,exported from job")}
         for n, (d, k, _) in rows.items():
+            ai = statuses.get(n, {})
             ws.append(
                 [
                     n,
                     *d,
                     present.get(n, "Belum"),
                     bool(k),
-                    "Tidak tersedia",
+                    (
+                        "Perlu tinjau · " + ai["reason"]
+                        if ai.get("reason")
+                        else "Usulan"
+                        if ai.get("token")
+                        else ai.get("action") or "Belum"
+                    ),
                     *jobs.get(k, ["Belum", 0]),
+                    captured_at(p, k),
                 ]
             )
     else:
@@ -191,6 +219,7 @@ def apply(p, changes, source, validate):
                 k = uuid().replace("-", "")
                 p.q("insert into revision values(?,?,?,?,?)", (k, n, data, h, c))
                 layout.stamp(p, n, k)
+                autocenter.inherit(p, changes[n][0][1], k)
                 p.q("insert into job(id,state) values(?,'Antre')", (k,))
             p.q("update employee set nik=?,d=?,active=? where n=?", (d[0], data, k, n))
             p.q(

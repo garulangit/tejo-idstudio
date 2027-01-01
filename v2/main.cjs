@@ -362,6 +362,17 @@ app
       );
       if (Object.keys(require("./ops.json")).some((k) => !exposed.includes(k)))
         throw Error("Perintah desktop tidak lengkap");
+      const ai = await rpc("aiSmoke");
+      if (
+        ai.faces !== 1 ||
+        ai.score < 0.85 ||
+        ai.opencv !== "4.14.0" ||
+        ai.numpy !== "2.6.0" ||
+        ai.model !==
+          "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+      )
+        throw Error("Smoke AI gagal");
+      console.log("PASS YuNet CPU", JSON.stringify(ai));
       if (app.isPackaged && !(await rpc("info")).canon)
         throw Error("Bridge Canon hilang");
       if (

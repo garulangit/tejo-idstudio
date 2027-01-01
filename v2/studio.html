@@ -120,6 +120,7 @@
             Impor master
           </button>
         } @else if (u.tab === "Tinjau") {
+          @if(!u.center){<button (click)="u.center=true" [disabled]="u.identityLocked">Auto Center Massal</button>}
           <b>{{ s.inbox.length }} foto perlu cek · {{ u.done }} disetujui</b>
         }
       }
@@ -347,7 +348,7 @@
             sebelum menyimpan.
           </div>
         }
-        <tj-crew />
+        @if(u.center){<tj-center/>}@else{<tj-crew />}
       }
       @case ("Template") { <tj-editor/> }
       @case ("Produksi") {
@@ -367,6 +368,7 @@
             </div>
           </section>
           <tj-camera />
+          @if(u.s){<tj-center [settings]="true"/>}
           <section>
             <h2>Canon EDSDK</h2>
             <p>
