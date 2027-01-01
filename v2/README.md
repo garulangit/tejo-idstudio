@@ -1,5 +1,7 @@
 # Tejo Card Studio 2.6.0 · Kandidat internal
 
+Auto Center CPU tersedia di Pengaturan dan Tinjau. Lihat [panduan operator](docs/2.6/CATATAN-RILIS.md), [kontrak crop](contracts/auto-center.md) dan [sumber komponen AI](ai/SUMBER.md). Dua ZIP dengan versi sama dapat berasal dari build berbeda. Cocokkan SHA-256 dengan run terbaru PR.
+
 [Editor dan transfer template](docs/2.6/CATATAN-RILIS.md) · [Uji lapangan](docs/2.6/LAPANGAN.md) · [Identitas dan koreksi](docs/2.5/CATATAN-RILIS.md)
 
 # Tejo Card Studio 2.5.0 · Pengujian internal

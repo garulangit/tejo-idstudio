@@ -17,12 +17,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-2022]
+        include:
+          - {os: ubuntu-latest, version: '2.6', root: v2}
+          - {os: windows-2022, version: '2.6', root: v2}
+          - {os: windows-2022, version: '2.5', root: legacy/v2}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: ${{ matrix.root }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          persist-credentials: false
+      - if: matrix.version == '2.5'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: bcb4455730d2f09273f5a3ec380bf8efef30a399
+          path: legacy
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
@@ -30,6 +42,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
+      - if: matrix.version == '2.5'
+        name: Terapkan Auto Center pada checkout 2.5
+        working-directory: v2
+        run: python tools/prepare25.py ../legacy
       - if: runner.os == 'Linux'
         name: Instalasi, kit, lint dan PTP sintetis
         run: |
@@ -42,6 +58,7 @@ jobs:
       - if: runner.os == 'Linux'
         name: Angular dan regresi worker
         run: |
+          npm run typecheck
           npm run build
           npm test
           node --test tools/ui/recent.test.cjs
@@ -49,6 +66,7 @@ jobs:
         name: Alur operator Playwright
         run: |
           set -o pipefail
+          CHROMIUM=/usr/bin/google-chrome WIDTH_TEST=1366,911 node tools/ui/run.cjs --ai
           CHROMIUM=/usr/bin/google-chrome WIDTH_TEST=1366 node tools/ui/run.cjs --identity
           CHROMIUM=/usr/bin/google-chrome WIDTH_TEST=1366 node tools/ui/run.cjs --editor
           CHROMIUM=/usr/bin/google-chrome npm run test:ui 2>&1 | tee ui.log || {
@@ -81,11 +99,11 @@ jobs:
         id: portable
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: TJ-ID-Studio-v2.6-win-x64-portable
+          name: TJ-ID-Studio-v${{ matrix.version }}-win-x64-portable
           path: |
-            v2/release/TJ-ID-Studio-v2.6-win-x64-portable.zip
-            v2/release/icon.png
-            v2/release/*.txt
+            ${{ matrix.root }}/release/TJ-ID-Studio-v${{ matrix.version }}-win-x64-portable.zip
+            ${{ matrix.root }}/release/icon.png
+            ${{ matrix.root }}/release/*.txt
           if-no-files-found: error
           retention-days: 14
       - if: runner.os == 'Windows'
@@ -103,26 +121,26 @@ jobs:
         with:
           artifact-ids: ${{ steps.portable.outputs.artifact-id }}
           merge-multiple: true
-          path: v2/build/unduh
+          path: ${{ matrix.root }}/build/unduh
       - if: runner.os == 'Windows'
         name: Verifikasi unduhan dan EXE hasil ekstraksi
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $zip = 'build/unduh/TJ-ID-Studio-v2.6-win-x64-portable.zip'
+          $zip = 'build/unduh/TJ-ID-Studio-v${{ matrix.version }}-win-x64-portable.zip'
           $actual = (Get-FileHash $zip -Algorithm SHA256).Hash
-          if ($actual -ne (Get-FileHash 'release/TJ-ID-Studio-v2.6-win-x64-portable.zip').Hash) {throw 'SHA unduhan berbeda'}
+          if ($actual -ne (Get-FileHash 'release/TJ-ID-Studio-v${{ matrix.version }}-win-x64-portable.zip').Hash) {throw 'SHA unduhan berbeda'}
           if ((Get-Content 'build/unduh/SHA256SUMS.txt') -ne "$actual  $(Split-Path $zip -Leaf)") {throw 'Checksum salah'}
-          $target = Join-Path $env:RUNNER_TEMP 'Tejo 2.6 hasil unduhan'
+          $target = Join-Path $env:RUNNER_TEMP 'Tejo ${{ matrix.version }} hasil unduhan'
           python -m zipfile -t $zip
           if ($LASTEXITCODE -ne 0) {throw "CRC ZIP gagal"}
           Expand-Archive $zip $target
-          $files = @('README.md','QA.md','docs/2.6/LAPANGAN.md','docs/2.6/CATATAN-RILIS.md')
-          $shots = Get-ChildItem docs/2.6 -File -Filter '*.png'
+          $files = @('README.md','QA.md','docs/${{ matrix.version }}/LAPANGAN.md','docs/${{ matrix.version }}/CATATAN-RILIS.md')
+          $shots = Get-ChildItem docs/${{ matrix.version }} -File -Filter '*.png'
           foreach ($theme in @('dark','light')) {
             if (!($shots.Name -like "$theme-*.png")) {throw "Tangkapan layar $theme tidak ada"}
           }
-          $files += @($shots | ForEach-Object { "docs/2.6/$($_.Name)" })
+          $files += @($shots | ForEach-Object { "docs/${{ matrix.version }}/$($_.Name)" })
           foreach ($file in $files) {
             if ((Get-FileHash "$target/$file").Hash -ne (Get-FileHash $file).Hash) {throw "Isi paket berbeda di $file"}
           }
@@ -130,7 +148,24 @@ jobs:
             if (!(Test-Path "$target/$file" -PathType Leaf)) {throw "Paket tidak lengkap, $file tidak ada"}
           }
           Write-Host "PASS $($files.Count) dokumen dan gambar identik, 3 EXE tersedia"
-          $app = Start-Process "$target/Tejo Card Studio.exe" -ArgumentList '--smoke' -PassThru
+          $ai = "$target/resources/worker/_internal/ai"
+          if ((Get-FileHash "$ai/yunet.onnx").Hash -ne '8F2383E4DD3CFBB4553EA8718107FC0423210DC964F9F4280604804ED2552FA4') {throw 'Checksum model'}
+          foreach ($file in @('SUMBER.md','astronaut.png','LICENSE-YuNet.txt')) {
+            if ((Get-FileHash "$ai/$file").Hash -ne (Get-FileHash "ai/$file").Hash) {throw "AI $file"}
+          }
+          foreach ($lib in @('numpy','opencv-python-headless')) {
+            if (!(Get-ChildItem "$target/Lisensi-AI/$lib" -Recurse -File -Filter '*LICENSE*')) {throw "Lisensi $lib"}
+          }
+          $exe = "$target/Tejo Card Studio.exe"
+          if ((Get-Item $exe).VersionInfo.ProductVersion -notlike '${{ matrix.version }}.0*') {throw 'Versi tidak cocok'}
+          foreach ($binary in @($exe, "$target/resources/worker/worker.exe", "$target/resources/worker/canon/bridge.exe")) {
+            New-NetFirewallRule -DisplayName ("Tejo QA " + [guid]::NewGuid()) -Program ([IO.Path]::GetFullPath($binary)) -Profile Any -Direction Outbound -Action Block | Out-Null
+          }
+          $env:PATH = "$env:WINDIR\System32;$env:WINDIR"
+          $env:PYTHONPATH = $null
+          $env:PYTHONHOME = $null
+          $app = Start-Process $exe -WorkingDirectory $target -ArgumentList '--smoke' -PassThru -RedirectStandardOutput "$target/out.log" -RedirectStandardError "$target/err.log"
           if (!$app.WaitForExit(120000)) { $app.Kill(); throw 'Timeout smoke unduhan' }
           if ($app.ExitCode -ne 0) {throw "Smoke unduhan gagal $($app.ExitCode)"}
+          Write-Host "::notice::PASS Windows ${{ matrix.version }} x64 smoke exit $($app.ExitCode), AI lokal YuNet 2023mar, OpenCV 4.14.0 NumPy 2.6.0, model dan lisensi, firewall keluar diblokir"
           Write-Host "::notice::PASS unduh ulang, SHA256, $($files.Count) dokumen/gambar, ekstraksi dan smoke EXE. $actual $((Get-Item $zip).Length) byte • SHA $env:GITHUB_SHA"

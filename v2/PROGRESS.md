@@ -119,3 +119,7 @@ Kolom employee.n dan kunci relasi aktif memakai UUID. employee.nik berindeks uni
 Tonggak sebelumnya bcb4455730d2f09273f5a3ec380bf8efef30a399. [Windows dan Linux](https://github.com/garulangit/tejo-idstudio/actions/runs/53039558184) lulus. SHA-256 ZIP portable CB6546A91D46E742E087DDDE33BA6DBED4DBAF9078460CD7C124D6BB1E976039. Bukti 2.5 tetap di docs/2.5.
 
 Skema 4 menyimpan blob media berdasarkan SHA-256, manifest immutable, draf, versi per UUID dan versi per revisi. API worker dijembatani ops.json dan preload.cjs. Versi desain lama tanpa assignment tetap memakai jalur renderer asli. Cakupan kosong pada applyLayout berarti semua kru. Worker memberi token pratinjau terikat proyek, UID, versi dan revisi sebelum menerima konfirmasi.
+
+## Auto Center · 2.5 dan 2.6
+
+Bos menyetujui OpenCV Headless, NumPy, YuNet ONNX dan dependensi pendukung. Model 2023mar diverifikasi terhadap pointer Git LFS resmi. Kode bersama di framing.py, autocenter.py dan center.ts memproses foto satu per satu. Penulisan tetap di worker. build.ps1 menyertakan model dan lisensi. Jalankan tools/prepare25.py pada checkout bersih terpisah di bcb4455730d2f09273f5a3ec380bf8efef30a399 untuk menghasilkan paket skema 3 dengan AI dari PR yang sama. tools/ai25.patch memuat penyesuaian integrasi khusus berkas tonggak awal. Versi 2.6 langsung memakai skema 4 dan renderer template. Dua paket tetap bernama sesuai tonggaknya. Bedakan hasil lama dan baru lewat ID run dan SHA256SUMS.txt.
