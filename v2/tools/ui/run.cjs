@@ -316,6 +316,9 @@ async function run(browser, [width, height, deviceScaleFactor]) {
       await click("Simpan versi");
       await see(/Versi tersimpan/);
       await click("Terapkan");
+      await see(/Tetap periksa penerapan/);
+      await click("Lanjutkan");
+      await see(/Pastikan crop dan UUID/);
       await click("Lanjutkan");
       await see(/Diterapkan/);
       assert.deepEqual(errors, []);

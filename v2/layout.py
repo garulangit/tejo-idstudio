@@ -62,6 +62,8 @@ def initial():
     spec = dict(schema=1, name="Duplikat preset 2.4", units="mm", pages={})
     for k in KINDS:
         w, h = R.M["templates"][k]["size_mm"]
+        # Sudut kuning di depan lebih sempit dari area terang di Board.
+        width, height = (30.5, 2.1) if k == "front" else (46, 2.5)
         layers = (
             []
             if k == "back"
@@ -69,15 +71,16 @@ def initial():
                 dict(
                     type="field",
                     value="{uuid}",
-                    x=2.5,
-                    y=h - (6 if k == "front" else 33),
-                    w=w - 5,
-                    h=3.5,
-                    pt=5.5,
-                    min=5,
+                    x=w - width - 0.6,
+                    y=h - height - 0.1,
+                    w=width,
+                    h=height,
+                    pt=4.2 if k == "front" else 5,
+                    min=3.5 if k == "front" else 5,
                     font="Poppins",
                     align="right",
-                    color="#60666b",
+                    color="#31383e",
+                    opacity=0.4,
                 )
             ]
         )
@@ -288,11 +291,6 @@ def typeset(pg, item, rect, fields):
     ]
     y = (h - (f.ascender - f.descender) * size) / 2 + f.ascender * size
     color = tuple(bytes.fromhex(item["color"][1:]))
-    if item["value"] == "{uuid}" and not rot:
-        label = R.pdf.Rect(
-            rect.x0 + offset - 0.5, rect.y0, rect.x0 + offset + width + 0.5, rect.y1
-        )
-        pg.draw_rect(label, color=None, fill=(1, 1, 1), fill_opacity=0.93)
     for part in list(text) if spacing else [text]:
         x0, y0 = {
             0: (offset, y),
@@ -318,7 +316,11 @@ def render(p, spec, k, n, d, b, crop, preview, legacy):
         return legacy(k, d, b, crop, preview)
     page = spec["pages"][k]
     if page["asset"] == "preset" and k != "back":
-        doc, ppi = legacy(k, d, b, crop, preview)
+        original, ppi = legacy(k, d, b, crop, preview)
+        # Preset lama sudah memangkas font. Buka kembali PDF agar MuPDF
+        # tidak memakai subset NIK untuk glif UUID dan teks isian baru.
+        with original:
+            doc = R.pdf.open(stream=original.tobytes(), filetype="pdf")
     else:
         doc, ppi = base_document(p, k, page)
     pg = doc[0]

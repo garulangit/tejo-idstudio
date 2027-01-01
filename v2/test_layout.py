@@ -6,7 +6,7 @@ import zipfile
 from contextlib import closing
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 import corrections
 import layout
@@ -25,6 +25,70 @@ class LayoutTest(unittest.TestCase):
         p.approve(self.data, self.raw)
         self.owner = p.owner("000001")
         self.spec = layout.initial()
+
+    def test_uuid_corner_without_background(self):
+        # Bandingkan bidang PDF sebenarnya dengan desain tanpa lapisan UUID.
+        self.assertEqual(self.spec["pages"]["back"]["layers"], [])
+        for side in ("front", "board"):
+            with self.subTest(side=side):
+                doc, _ = layout.render(
+                    self.p,
+                    self.spec,
+                    side,
+                    self.owner,
+                    self.data,
+                    self.raw,
+                    [1, 0.5, 0.5, 0],
+                    True,
+                    design,
+                )
+                base, _ = design(side, self.data, self.raw, [1, 0.5, 0.5, 0], True)
+                with doc, base:
+                    page = doc[0]
+                    clip = R.pdf.Rect(
+                        page.rect.width - 50 * layout.PT,
+                        page.rect.height - 10 * layout.PT,
+                        page.rect.width,
+                        page.rect.height,
+                    )
+
+                    def corner(pdf, clip=clip):
+                        pix = pdf[0].get_pixmap(dpi=300, clip=clip)
+                        return Image.frombytes(
+                            "RGB", (pix.width, pix.height), pix.samples
+                        )
+
+                    with R.pdf.open(
+                        stream=doc.tobytes(deflate=True), filetype="pdf"
+                    ) as saved:
+                        diff = ImageChops.difference(corner(saved), corner(base))
+                        left, top, right, bottom = diff.getbbox()
+                        self.assertGreater(left, 0)
+                        self.assertGreater(top, 0)
+                        for px in (diff.width - right, diff.height - bottom):
+                            self.assertTrue(5 <= px <= 11)
+                    self.assertEqual(page.get_text().count(self.owner), 1)
+                    (box,) = page.search_for(self.owner)
+                    self.assertAlmostEqual(
+                        (page.rect.x1 - box.x1) / layout.PT, 0.6, delta=0.08
+                    )
+                    self.assertLess((page.rect.y1 - box.y1) / layout.PT, 0.2)
+                    self.assertGreaterEqual(box.y1 - box.y0, 4.8)
+                    if side == "front":
+                        self.assertGreater(box.x0 / layout.PT, 53)
+                    self.assertEqual(
+                        len(page.get_drawings()), len(base[0].get_drawings())
+                    )
+                    ink = page.get_texttrace()[-1]
+                    self.assertAlmostEqual(ink["opacity"], 0.4, places=2)
+                    if side == "front":
+                        self.assertTrue(3.5 <= ink["size"] <= 4.201)
+                    else:
+                        self.assertAlmostEqual(ink["size"], 5, places=2)
+                    self.assertEqual(len(ink["chars"]), 36)
+                    self.assertTrue(
+                        all(glyph[3][2] > glyph[3][0] for glyph in ink["chars"])
+                    )
 
     def test_package_and_rotation(self):
         file = self.root / "contoh.pdf"

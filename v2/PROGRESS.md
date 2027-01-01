@@ -129,3 +129,7 @@ Bos menyetujui OpenCV Headless, NumPy, YuNet ONNX dan dependensi pendukung. Mode
 Sebelum perbaikan, 20 tes fokus lama lulus dan 4 regresi baru gagal (Undo, fitur nonaktif, lokasi cadangan dan batch campuran). Apply mengabaikan crop identik dan memvalidasi pengaturan dalam transaksi. Undo tetap tersedia. Titik-Crop menyimpan DB dan manifest privat di dalam proyek. Pemulihan memeriksa hash foto asal. Cadangan lengkap tetap terpisah. Koreksi dan template juga menyimpan cadangan otomatis di dalam proyek. Penyesuaian 2.5 mengikuti tools/ai25.patch. Tidak ada perubahan pada transport kamera atau dependensi.
 
 Uji lokal pada kedua versi memakai fixture dari 2bf82e1. Masing-masing jalur migrasi proyek dan pemulihan cadangan memeriksa 12 UUID, 11 hash, 10 foto aktif, dua kru tanpa foto, pertukaran NIK dan 20 PDF simulasi. Bukti Windows dan checksum final mengikuti run di PR. Akses laptop operator serta izin cadangan lama tetap harus diperiksa di lapangan.
+
+### UUID v2.6
+
+UUID template baru berada di siku kanan bawah Card dan Board dengan opasitas 40% tanpa kotak latar. Cek gambar uuid-card-300dpi.png dan uuid-board-300dpi.png sebelum cetak. Pemeriksaan raster mengungkap subset Poppins NIK digunakan ulang sehingga sebagian glif hilang walaupun pencarian PDF berhasil. Buka ulang PDF preset di memori sebelum menambahkan lapisan. Tes mencocokkan seluruh 36 glif, batas tinta sesudah simpan dan render 300 dpi serta jumlah objek gambar vektor terhadap desain acuan. Hasil fisik tetap perlu cetak uji.

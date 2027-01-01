@@ -78,8 +78,8 @@ export class Editor extends View implements OnInit {
       if (l.hidden || l.type !== "field" || !l.value.includes("{uuid}"))
         continue;
       if (Math.min(l.x, l.y, page.w - l.x - l.w, page.h - l.y - l.h) < 1.99)
-        messages.push("UUID terlalu dekat tepi");
-      if (l.pt < 5 || l.opacity < 0.6)
+        messages.push("UUID dekat tepi · cek potongan saat cetak uji");
+      if (l.pt < 4 || l.opacity < 0.4)
         messages.push("Periksa ukuran dan kontras UUID");
       for (const other of page.layers) {
         if (other === l || other.hidden) continue;
@@ -201,7 +201,6 @@ export class Editor extends View implements OnInit {
     if (blank)
       for (const k of this.pages) {
         fresh.pages[k[0]].asset = "blank";
-        for (const l of fresh.pages[k[0]].layers) l.y = fresh.pages[k[0]].h - 6;
       }
     this.load(fresh);
     this.u.layoutDirty = true;
@@ -276,9 +275,15 @@ export class Editor extends View implements OnInit {
   }
   mm = 85;
   adjustId() {
-    for (const item of this.page.layers)
-      if (item.value === "{uuid}")
-        Object.assign(item, { x: 2.5, y: this.page.h - 6, w: this.page.w - 5 });
+    for (const item of this.page.layers) {
+      if (item.value !== "{uuid}") continue;
+      const w = Math.min(this.kind === "front" ? 30.5 : 46, this.page.w - 1.2);
+      Object.assign(item, {
+        x: this.page.w - w - 0.6,
+        y: this.page.h - item.h - 0.1,
+        w,
+      });
+    }
   }
   add(type: string, asset = "") {
     const item: any = { type, x: 4, y: 6, w: this.page.w - 8, h: 10 };
