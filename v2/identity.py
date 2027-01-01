@@ -17,6 +17,28 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def private_dir(path):
+    # Python Windows membuat DACL terlindung untuk 0700. Tolak penyimpanan
+    # yang tidak mendukung ACL, sebelum menulis data ke folder baru.
+    if os.name == "nt":
+        import ctypes
+        import sys
+
+        require(sys.version_info >= (3, 12, 4), "Gunakan runtime Windows terbaru")
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        volume = ctypes.create_unicode_buffer(32768)
+        flags = ctypes.c_ulong()
+        require(
+            kernel.GetVolumePathNameW(str(path.parent), volume, len(volume))
+            and kernel.GetVolumeInformationW(
+                volume, None, 0, None, None, ctypes.byref(flags), None, 0
+            )
+            and flags.value & 8,  # FILE_PERSISTENT_ACLS
+            "Gunakan drive dengan izin privat (NTFS)",
+        )
+    path.mkdir(mode=0o700)
+
+
 def uuid():
     return str(uuid4())
 
@@ -75,7 +97,12 @@ def upgrade(db):
 
 
 def version(root):
-    file = Path(root).resolve() / "studio.sqlite"
+    root = Path(root).resolve()
+    require(
+        not re.fullmatch("Titik-Crop-[a-f0-9]{32}", root.name),
+        "Gunakan Pulihkan cadangan untuk titik crop",
+    )
+    file = root / "studio.sqlite"
     require(file.is_file() and not file.is_symlink(), "Pilih proyek TJ")
     with closing(sqlite3.connect(file.as_uri() + "?mode=ro", uri=True)) as db:
         return db.execute("pragma user_version").fetchone()[0]
@@ -123,7 +150,7 @@ def migrate(root, preview=False):
         with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
             backup = Path(tmp) / "Cadangan"
             stage = Path(tmp) / "Kerja"
-            backup.mkdir()
+            private_dir(backup)
             for f in root.iterdir():
                 if (
                     f.name.startswith(("studio.sqlite", "lock.sqlite"))
@@ -150,8 +177,14 @@ def migrate(root, preview=False):
                 )
                 files[rel] = h
             (backup / "manifest.json").write_text(json.dumps(files))
+            private_dir(stage)
             shutil.copytree(
-                backup, stage, ignore=shutil.ignore_patterns("manifest.json")
+                backup,
+                stage,
+                ignore=lambda folder, names: (
+                    ["manifest.json"] if Path(folder) == backup else []
+                ),
+                dirs_exist_ok=True,
             )
             with closing(sqlite3.connect(stage / "studio.sqlite")) as target:
                 target.execute("pragma trusted_schema=off")

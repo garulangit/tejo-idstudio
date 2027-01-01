@@ -164,7 +164,7 @@ class Project:
         self.root = Path(path).resolve()
         if name:
             self.root = self.root / ("TJ-" + uid()[:10])
-            self.root.mkdir()
+            identity.private_dir(self.root)
         db = safe(self.root, "studio.sqlite")
         need(name or db.is_file(), "Pilih folder proyek TJ")
         if not name:
@@ -782,9 +782,20 @@ class Project:
                 self.first_session.pop(p, None)
                 del self.pending[p]
 
-    def backup(self, folder):
-        dst = Path(folder) / ("Cadangan-" + uid())
-        dst.mkdir()
+    def backup(self, folder, *, checkpoint=False):
+        # Titik crop lokal bergantung pada aset immutable di proyek ini.
+        # Cadangan biasa tetap mandiri dan bisa dipindahkan ke drive lain.
+        if checkpoint:
+            need(Path(folder) == self.root, "Titik crop harus di proyek")
+        dst = Path(folder) / (("Titik-Crop-" if checkpoint else "Cadangan-") + uid())
+        with tempfile.TemporaryDirectory(dir=dst.parent) as staging:
+            pending = Path(staging) / "Simpan"
+            identity.private_dir(pending)
+            self._snapshot(pending, checkpoint)
+            pending.rename(dst)
+        return dst.name
+
+    def _snapshot(self, dst, checkpoint):
         with contextlib.closing(sqlite3.connect(dst / "studio.sqlite")) as db:
             self.db.backup(db)
         files = {"studio.sqlite": digest((dst / "studio.sqlite").read_bytes())}
@@ -792,12 +803,16 @@ class Project:
             "select h from asset union select h from inbox union select h from capture union select h from transfer"
         ):
             rel = "foto/" + h
-            write(dst / rel, self.original(h))
+            if not checkpoint:
+                write(dst / rel, self.original(h))
             files[rel] = h
         for key, kind, h in self.q(
             "select id,kind,sha from artifact where id in (select active from employee)"
         ):
             need(kind in ("front", "board"), "Jenis hasil tidak dikenal")
+            if checkpoint:
+                files[f"hasil/{key}/{kind}.pdf"] = h
+                continue
             path = self.out(key, kind)
             if path.is_file():
                 data = path.read_bytes()
@@ -805,8 +820,9 @@ class Project:
                     rel = f"hasil/{key}/{kind}.pdf"
                     write(dst / rel, data)
                     files[rel] = h
+        if checkpoint:
+            files = {"crop_v1": files}
         write(dst / "manifest.json", json.dumps(files).encode())
-        return dst.name
 
     def export_plan(self, mode, selection):
         need(not self.sim, "Ekspor simulasi dilarang")
@@ -961,12 +977,7 @@ class Project:
         return dest.name
 
 
-def restore(src, parent):
-    src = Path(src).resolve()
-    files = json.loads((src / "manifest.json").read_text())
-    dst = Path(parent) / ("Pulih-" + uid())
-    dst.mkdir()
-    need("studio.sqlite" in files, "Cadangan tidak lengkap")
+def _restore_files(src, files, dst, checkpoint):
     for rel, h in files.items():
         need(
             rel == "studio.sqlite"
@@ -975,9 +986,36 @@ def restore(src, parent):
             ),
             "Manifest tidak valid",
         )
-        b = safe(src, rel).read_bytes()
-        need(digest(b) == h, "Checksum cadangan salah")
+        shared = checkpoint and rel != "studio.sqlite"
+        path = safe(src.parent if shared else src, rel)
+        cached = shared and rel.startswith("hasil/")
+        if cached and not path.is_file():
+            continue
+        b = path.read_bytes()
+        if digest(b) != h:
+            need(cached, "Checksum cadangan salah")
+            continue  # PDF dapat dirender ulang. Foto asli wajib cocok.
         write(dst / rel, b)
+
+
+def restore(src, parent):
+    src = Path(src).resolve()
+    manifest = json.loads(safe(src, "manifest.json").read_text())
+    checkpoint = isinstance(manifest, dict) and set(manifest) == {"crop_v1"}
+    if checkpoint:
+        need(
+            re.fullmatch("Titik-Crop-[a-f0-9]{32}", src.name)
+            and (src.parent / "studio.sqlite").is_file(),
+            "Pilih titik crop di dalam proyek asal",
+        )
+    files = manifest["crop_v1"] if checkpoint else manifest
+    need(isinstance(files, dict) and "studio.sqlite" in files, "Cadangan tidak lengkap")
+    dst = Path(parent) / ("Pulih-" + uid())
+    with tempfile.TemporaryDirectory(dir=dst.parent) as staging:
+        pending = Path(staging) / "Pulih"
+        identity.private_dir(pending)
+        _restore_files(src, files, pending, checkpoint)
+        pending.rename(dst)
     if identity.version(dst) in (2, 3):
         dst = identity.migrate(dst)
     p = Project(dst)

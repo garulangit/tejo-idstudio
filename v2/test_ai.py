@@ -3,6 +3,7 @@
 import hashlib
 import io
 import json
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -170,7 +171,7 @@ class Workflow(unittest.TestCase):
             self.call("aiApply", items=[item])
         result = self.call("aiApply", items=[item], confirmed=True)
         self.assertNotEqual(self.crop(), MANUAL)
-        with closing(restore(self.root / result["backup"], self.root)) as clone:
+        with closing(restore(p.root / result["backup"], self.root)) as clone:
             self.assertEqual(clone.owner(D[0]), self.n)
             self.assertEqual(clone.get(D[0])[1], self.key)
         p.tick()
@@ -183,7 +184,11 @@ class Workflow(unittest.TestCase):
         self.addCleanup(p.close)
         self.assertEqual(p.state()["aiSettings"], ON)
         changes = corrections.plan(p, {self.n: ["000008", *D[1:]]}, validate)
-        corrections.apply(p, changes, "Tes", validate)
+        result = corrections.apply(p, changes, "Tes", validate)
+        self.assertFalse(list(self.root.glob("Cadangan-*")))
+        with closing(restore(p.root / result["backup"], self.root)) as prior:
+            self.assertEqual(prior.owner(D[0]), self.n)
+            self.assertTrue(prior.state()["ai"][self.n]["undo"])
         self.assertTrue(p.state()["ai"][self.n]["undo"])
         file = self.root / "rekap.xlsx"
         corrections.excel(p, file, True)
@@ -195,6 +200,102 @@ class Workflow(unittest.TestCase):
         self.assertEqual(p.owner("000008"), self.n)
         self.assertEqual(p.original(hashlib.sha256(self.data).hexdigest()), self.data)
         self.assertEqual(p.q("select count(*) from asset").fetchone()[0], 1)
+
+    def test_repeat_preserves_manual_undo(self):
+        p = self.p
+        self.call("aiApply", items=[self.analyze(self.ref)], confirmed=True)
+        key = p.get(D[0])[1]
+        ref = dict(uid=self.n, id=key)
+        again = self.analyze(ref)
+        before = set(p.root.iterdir())
+        result = self.call("aiApply", items=[again], confirmed=True)
+        self.assertEqual(p.get(D[0])[1], key)
+        self.assertEqual((result["count"], result["skipped"]), (0, 1))
+        self.assertEqual(set(p.root.iterdir()), before)
+        self.assertEqual(p.q("select count(*) from job").fetchone()[0], 2)
+        self.assertTrue(p.state()["ai"][self.n]["undo"])
+        self.call("aiUndo", items=[ref], confirmed=True)
+        self.assertEqual(self.crop(), MANUAL)
+
+    def test_disabled_rejects_apply_but_allows_undo(self):
+        item = self.analyze(self.ref)
+        self.call("aiSettings", values=framing.DEFAULTS)
+        with self.assertRaisesRegex(ValueError, "Aktifkan Auto Center"):
+            self.call("aiApply", items=[item], confirmed=True)
+        self.assertEqual(self.crop(), MANUAL)
+        self.assertEqual(self.p.get(D[0])[1], self.key)
+        self.call("aiSettings", values=ON)
+        self.call("aiApply", items=[self.analyze(self.ref)], confirmed=True)
+        self.call("aiSettings", values=framing.DEFAULTS)
+        ref = dict(uid=self.n, id=self.p.get(D[0])[1])
+        self.call("aiUndo", items=[ref], confirmed=True)
+        self.assertEqual(self.crop(), MANUAL)
+
+    def test_private_crop_recovery(self):
+        p = self.p
+        p.tick()
+        outer = set(self.root.iterdir())
+        first = self.call("aiApply", items=[self.analyze(self.ref)], confirmed=True)
+        key = p.get(D[0])[1]
+        second = self.call("aiUndo", items=[dict(uid=self.n, id=key)], confirmed=True)
+        self.assertEqual(set(self.root.iterdir()), outer)
+        for r, expected in [(first, self.key), (second, key)]:
+            src = p.root / r["backup"]
+            self.assertEqual(src.resolve().parent, p.root)
+            if os.name == "posix":
+                self.assertEqual(src.stat().st_mode & 0o077, 0)
+            with self.assertRaisesRegex(ValueError, "Pulihkan cadangan"):
+                Project(src)
+            self.assertEqual(
+                {x.name for x in src.iterdir()}, {"studio.sqlite", "manifest.json"}
+            )
+            with closing(restore(src, self.root)) as clone:
+                self.assertEqual(clone.get(D[0])[1], expected)
+                self.assertEqual(clone.owner(D[0]), self.n)
+                self.assertEqual(
+                    clone.original(hashlib.sha256(self.data).hexdigest()), self.data
+                )
+                if expected == self.key:
+                    self.assertTrue(clone.out(expected, "front").is_file())
+        self.assertEqual(self.crop(), MANUAL)
+        outer = set(self.root.iterdir())
+        p.asset(hashlib.sha256(self.data).hexdigest()).write_bytes(b"corrupt")
+        with self.assertRaises(ValueError):
+            restore(p.root / first["backup"], self.root)
+        self.assertEqual(set(self.root.iterdir()), outer)
+
+    def test_checkpoint_failure_does_not_publish(self):
+        item = self.analyze(self.ref)
+        before = set(self.p.root.iterdir())
+        with (
+            patch("studio.write", side_effect=OSError("Disk penuh")),
+            self.assertRaises(OSError),
+        ):
+            self.call("aiApply", items=[item], confirmed=True)
+        self.assertEqual(set(self.p.root.iterdir()), before)
+        self.assertEqual(self.crop(), MANUAL)
+        self.assertEqual(self.p.get(D[0])[1], self.key)
+        result = self.call("aiApply", items=[item], confirmed=True)
+        src = self.p.root / result["backup"]
+        f = src / "manifest.json"
+        manifest = json.loads(f.read_text())
+        manifest["crop_v1"]["../studio.sqlite"] = "0" * 64
+        f.write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, "Manifest"):
+            restore(src, self.root)
+
+    def test_repeat_in_mixed_batch(self):
+        p = self.p
+        p.approve(["000002", *D[1:]], sample(variant=1), MANUAL)
+        self.call("aiApply", items=[self.analyze(self.ref)], confirmed=True)
+        key = p.get(D[0])[1]
+        one = self.analyze(dict(uid=self.n, id=key))
+        two = self.analyze(dict(uid=p.owner("000002"), id=p.get("000002")[1]))
+        result = self.call("aiApply", items=[one, two], confirmed=True)
+        self.assertEqual(p.get(D[0])[1], key)
+        self.assertNotEqual(p.get("000002")[1], two["id"])
+        self.assertEqual((result["count"], result["skipped"]), (1, 1))
+        self.assertEqual(p.q("select count(*) from job").fetchone()[0], 4)
 
     def test_atomic_and_stale(self):
         p = self.p

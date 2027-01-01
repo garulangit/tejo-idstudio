@@ -550,7 +550,7 @@ def apply(p, a, legacy):
     require(
         a["token"] == getattr(p, "layout_token", None) == token, "Tinjau ulang cakupan"
     )
-    backup = p.backup(p.root.parent)
+    backup = p.backup(p.root)
     with p.db:
         if spec:
             store(p, spec)

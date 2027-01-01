@@ -203,7 +203,7 @@ def apply(p, changes, source, validate):
     edits = {n: d for n, (_, d) in changes.items()}
     require(plan(p, edits, validate) == changes, "Tinjau ulang data terbaru")
     batch = uuid()
-    backup = p.backup(p.root.parent)
+    backup = p.backup(p.root)
     with p.db:
         p.q("begin immediate")
         require(plan(p, edits, validate) == changes, "Snapshot berubah")

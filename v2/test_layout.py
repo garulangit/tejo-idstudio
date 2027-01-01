@@ -101,7 +101,11 @@ class LayoutTest(unittest.TestCase):
         result = layout.apply(p, a, design)
         self.assertEqual(result["issues"], [])
         a["token"] = result["token"]
-        layout.apply(p, a, design)
+        applied = layout.apply(p, a, design)
+        self.assertFalse(list(self.root.glob("Cadangan-*")))
+        with closing(restore(p.root / applied["backup"], self.root)) as prior:
+            self.assertIsNone(layout.assigned(prior, n))
+            self.assertEqual(prior.owner("000001"), n)
         version = layout.assigned(p, n)
         self.assertTrue(version)
         with self.assertRaises(ValueError):

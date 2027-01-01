@@ -70,3 +70,11 @@ Simpan hasil di lokasi internal. Jangan menyatakan aplikasi siap produksi selama
 | Tukar NIK lalu undo | Foto tetap milik kru | — | — | NOT RUN |
 | Crop manual dan AI | Tinjau dua bidang | — | — | NOT RUN |
 | Cetak | Ukuran, warna, QR, dupleks dan UUID terbaca | — | — | NOT RUN |
+
+## Pemeriksaan privasi sebelum memakai data kru
+
+| Langkah | Harapan | Hasil dan bukti |
+|---|---|---|
+| Gunakan proyek sintetis privat dengan folder induk yang dapat dibaca akun Windows kedua biasa. Terapkan crop B dua kali dari A, matikan Auto Center dan urungkan. | Setujui terkunci saat mati, Undo kembali ke A, hanya dua titik crop di proyek. | NOT RUN |
+| Dari akun kedua baca file kontrol di induk, lalu coba buka database, manifest, foto dan hasil pada proyek serta cadangan. Cek juga akses efektif cadangan lama tanpa membuka data pribadi. | File kontrol terbaca, data privat tidak dapat dibaca. | NOT RUN |
+| Dari akun operator pulihkan titik crop dan cadangan lengkap ke folder baru. | UID, NIK, foto dan crop sesuai titik yang dipilih. | NOT RUN |

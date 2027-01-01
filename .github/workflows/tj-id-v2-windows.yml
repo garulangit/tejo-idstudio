@@ -96,6 +96,12 @@ jobs:
             exit 1
           }
       - if: runner.os == 'Windows'
+        name: Uji akses cadangan dari akun Windows kedua
+        shell: pwsh
+        env:
+          TEJO_RUNNER: ${{ runner.environment }}
+        run: '& "$env:GITHUB_WORKSPACE/v2/tools/check_backup_acl.ps1"'
+      - if: runner.os == 'Windows'
         id: portable
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

@@ -123,3 +123,9 @@ Skema 4 menyimpan blob media berdasarkan SHA-256, manifest immutable, draf, vers
 ## Auto Center · 2.5 dan 2.6
 
 Bos menyetujui OpenCV Headless, NumPy, YuNet ONNX dan dependensi pendukung. Model 2023mar diverifikasi terhadap pointer Git LFS resmi. Kode bersama di framing.py, autocenter.py dan center.ts memproses foto satu per satu. Penulisan tetap di worker. build.ps1 menyertakan model dan lisensi. Jalankan tools/prepare25.py pada checkout bersih terpisah di bcb4455730d2f09273f5a3ec380bf8efef30a399 untuk menghasilkan paket skema 3 dengan AI dari PR yang sama. tools/ai25.patch memuat penyesuaian integrasi khusus berkas tonggak awal. Versi 2.6 langsung memakai skema 4 dan renderer template. Dua paket tetap bernama sesuai tonggaknya. Bedakan hasil lama dan baru lewat ID run dan SHA256SUMS.txt.
+
+## PR #7 · Koreksi setelah audit bd5669b
+
+Sebelum perbaikan, 20 tes fokus lama lulus dan 4 regresi baru gagal (Undo, fitur nonaktif, lokasi cadangan dan batch campuran). Apply mengabaikan crop identik dan memvalidasi pengaturan dalam transaksi. Undo tetap tersedia. Titik-Crop menyimpan DB dan manifest privat di dalam proyek. Pemulihan memeriksa hash foto asal. Cadangan lengkap tetap terpisah. Koreksi dan template juga menyimpan cadangan otomatis di dalam proyek. Penyesuaian 2.5 mengikuti tools/ai25.patch. Tidak ada perubahan pada transport kamera atau dependensi.
+
+Uji lokal pada kedua versi memakai fixture dari 2bf82e1. Masing-masing jalur migrasi proyek dan pemulihan cadangan memeriksa 12 UUID, 11 hash, 10 foto aktif, dua kru tanpa foto, pertukaran NIK dan 20 PDF simulasi. Bukti Windows dan checksum final mengikuti run di PR. Akses laptop operator serta izin cadangan lama tetap harus diperiksa di lapangan.

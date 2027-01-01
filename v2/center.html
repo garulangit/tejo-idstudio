@@ -111,7 +111,7 @@
     </button>
     <button
       class="primary"
-      [disabled]="locked || !picks.size"
+      [disabled]="locked || !picks.size || !u.s?.aiSettings?.enabled"
       (click)="change(false)"
     >
       Setujui pilihan

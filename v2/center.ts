@@ -133,6 +133,7 @@ export class Center extends View {
     }
   }
   async change(undo: boolean) {
+    if (!undo && !this.u.s?.aiSettings?.enabled) return;
     const rows = this.chosen;
     const items = rows.map((c) => this.ref(c));
     if (!rows.length || this.u.identityLocked) return;
@@ -155,7 +156,7 @@ export class Center extends View {
           : "Setujui usulan dan ganti crop aktif, termasuk crop manual") +
           " untuk " +
           items.length +
-          " kru? Cadangan dan revisi baru akan dibuat.",
+          " kru? Hanya crop yang berubah mendapat revisi baru. Titik pemulihan disimpan di proyek dan memerlukan foto aslinya.",
       ))
     )
       return;
@@ -169,8 +170,8 @@ export class Center extends View {
         r.result.count +
         " crop " +
         (undo ? "dipulihkan" : "diterapkan") +
-        " · " +
-        r.result.backup;
+        (r.result.skipped ? " · " + r.result.skipped + " tidak berubah" : "") +
+        (r.result.backup ? " · Titik pemulihan di folder proyek" : "");
       this.picks.clear();
       this.filter = "";
     }

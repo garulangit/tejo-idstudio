@@ -136,14 +136,23 @@ def apply(p, items, undo):
             crop = proposal(p, item)
         return n, d, h, json.loads(old), crop
 
-    for item in items:
-        prepare(item)
-    backup = p.backup(p.root.parent)
+    if not undo:
+        require(options(p)["enabled"], "Aktifkan Auto Center di Pengaturan")
+    # Validasi seluruh batch sebelum membuat titik pemulihan. Worker satu penulis.
+    prepared = [prepare(item) for item in items]
+    count = sum(old != crop for _, _, _, old, crop in prepared)
+    backup = p.backup(p.root, checkpoint=True) if count else None
     action = "Dipulihkan" if undo else "Diterapkan"
     with p.db:
         p.q("begin immediate")
-        for item in items:
-            n, d, h, old, crop = prepare(item)
+        if not undo:
+            require(options(p)["enabled"], "Aktifkan Auto Center di Pengaturan")
+        require([prepare(item) for item in items] == prepared, "Tinjau ulang crop")
+        for item, (n, d, h, old, crop) in zip(items, prepared, strict=True):
+            if old == crop:
+                if not undo:
+                    p.q("delete from framing_proposal where id=?", (item["id"],))
+                continue
             p.original(h)
             key = uuid4().hex
             p.q(
@@ -155,8 +164,9 @@ def apply(p, items, undo):
             p.q("update employee set active=? where n=?", (key, n))
             p.q("insert into job(id,state) values(?,'Antre')", (key,))
             p.q("insert into audit(event,n) values(?,?)", ("Auto Center " + action, n))
-        p.q("update project set saved=current_timestamp")
-    return dict(backup=backup, count=len(items))
+        if count:
+            p.q("update project set saved=current_timestamp")
+    return dict(backup=backup, count=count, skipped=len(items) - count)
 
 
 def command(p, op, a):

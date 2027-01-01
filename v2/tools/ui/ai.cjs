@@ -34,6 +34,27 @@ module.exports = async ({ page, click, see, shot }) => {
   await click("Lanjutkan");
   await see(/1 crop diterapkan/);
   await first.check();
+  await click("Analisis pilihan");
+  await see(/1 dari 1 foto dianalisis/);
+  await click("Setujui pilihan");
+  await click("Lanjutkan");
+  await see(/0 crop diterapkan · 1 tidak berubah/);
+  await first.check();
+  await click("Analisis pilihan");
+  await see(/1 dari 1 foto dianalisis/);
+  await click("Kembali");
+  await click("Pengaturan");
+  await page.getByLabel("Aktifkan", { exact: true }).uncheck();
+  await click("Simpan Auto Center");
+  await see(/Pengaturan tersimpan/);
+  await click("Tinjau");
+  await click("Auto Center Massal");
+  await first.check();
+  await see(/Auto Center nonaktif/);
+  assert(
+    await page.getByRole("button", { name: "Setujui pilihan" }).isDisabled(),
+  );
+  await shot("nonaktif");
   await click("Urungkan pilihan");
   await click("Lanjutkan");
   await see(/1 crop dipulihkan/);
